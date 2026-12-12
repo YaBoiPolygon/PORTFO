@@ -150,7 +150,7 @@ export function OverlayUI({
 
         {/* FINAL KEYFRAME: LIVE 3D TOP-LIFT SUNSET CONTACT CARD BESIDE WAVING STICKMAN */}
         {inSunset && (
-          <div className="pointer-events-auto my-auto w-full max-w-md cinema-panel-sunset rounded-3xl p-5 text-white max-h-[80vh] overflow-y-auto">
+          <div className="pointer-events-auto my-auto w-full max-w-md cinema-panel-sunset rounded-3xl p-4 sm:p-5 text-white">
             <div className="flex items-start justify-between gap-3 border-b border-white/15 pb-3">
               <div>
                 <div className="font-mono text-[10px] tracking-[0.2em] text-amber-300">

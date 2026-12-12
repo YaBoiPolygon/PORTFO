@@ -42,6 +42,21 @@ function fbm(x: number, y: number, octaves = 4): number {
   return val;
 }
 
+function configureSmoothDataTexture(tex: THREE.DataTexture, rx: number, ry: number, isSRGB = false) {
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  if (isSRGB) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function heightToNormalTexture(
   heights: Float32Array,
   w: number,
@@ -78,11 +93,7 @@ function heightToNormalTexture(
   }
 
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.needsUpdate = true;
-  return tex;
+  return configureSmoothDataTexture(tex, repeatX, repeatY, false);
 }
 
 /**
@@ -307,12 +318,12 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
     }
   }
 
-  const snowColorTex = new THREE.DataTexture(snowAlbedoData, sw, sh, THREE.RGBAFormat);
-  snowColorTex.wrapS = THREE.RepeatWrapping;
-  snowColorTex.wrapT = THREE.RepeatWrapping;
-  snowColorTex.repeat.set(26, 26);
-  snowColorTex.colorSpace = THREE.SRGBColorSpace;
-  snowColorTex.needsUpdate = true;
+  const snowColorTex = configureSmoothDataTexture(
+    new THREE.DataTexture(snowAlbedoData, sw, sh, THREE.RGBAFormat),
+    26,
+    26,
+    true
+  );
 
   const snowNormalTex = heightToNormalTexture(snowHeight, sw, sh, 2.8, 28, 28);
   textures.push(snowColorTex, snowNormalTex);
@@ -351,8 +362,11 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
 
   const boardBasePortfolioMat = new THREE.MeshStandardMaterial({
     map: boardPortfolioTex,
+    emissiveMap: boardPortfolioTex,
+    emissive: new THREE.Color('#ffffff'),
+    emissiveIntensity: 0.44,
     roughness: 0.24,
-    metalness: 0.18,
+    metalness: 0.14,
   });
 
   // 2. Stratified Craggy Alpine Granite Rock + Frost Crevices
@@ -378,12 +392,12 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
       rockColorData[idx + 3] = 255;
     }
   }
-  const rockColorTex = new THREE.DataTexture(rockColorData, rw, rh, THREE.RGBAFormat);
-  rockColorTex.wrapS = THREE.RepeatWrapping;
-  rockColorTex.wrapT = THREE.RepeatWrapping;
-  rockColorTex.repeat.set(4, 4);
-  rockColorTex.colorSpace = THREE.SRGBColorSpace;
-  rockColorTex.needsUpdate = true;
+  const rockColorTex = configureSmoothDataTexture(
+    new THREE.DataTexture(rockColorData, rw, rh, THREE.RGBAFormat),
+    4,
+    4,
+    true
+  );
   const rockNormalTex = heightToNormalTexture(rockHeight, rw, rh, 5.6, 4, 4);
   textures.push(rockColorTex, rockNormalTex);
 
@@ -437,12 +451,12 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
   }
 
   const makeWoodTex = (arr: Uint8Array<ArrayBuffer>, rx: number, ry: number) => {
-    const t = new THREE.DataTexture(arr, ww, wh, THREE.RGBAFormat);
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx, ry);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
+    const t = configureSmoothDataTexture(
+      new THREE.DataTexture(arr, ww, wh, THREE.RGBAFormat),
+      rx,
+      ry,
+      true
+    );
     textures.push(t);
     return t;
   };
@@ -514,12 +528,12 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
       stoneColorData[idx + 3] = 255;
     }
   }
-  const stoneColorTex = new THREE.DataTexture(stoneColorData, mw, mh, THREE.RGBAFormat);
-  stoneColorTex.wrapS = THREE.RepeatWrapping;
-  stoneColorTex.wrapT = THREE.RepeatWrapping;
-  stoneColorTex.repeat.set(3, 3);
-  stoneColorTex.colorSpace = THREE.SRGBColorSpace;
-  stoneColorTex.needsUpdate = true;
+  const stoneColorTex = configureSmoothDataTexture(
+    new THREE.DataTexture(stoneColorData, mw, mh, THREE.RGBAFormat),
+    3,
+    3,
+    true
+  );
   const stoneNormalTex = heightToNormalTexture(stoneHeight, mw, mh, 5.2, 3, 3);
   textures.push(stoneColorTex, stoneNormalTex);
 

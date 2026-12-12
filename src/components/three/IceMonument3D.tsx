@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { getMainPisteX, getMountainHeight } from '../../engine/mountainMap';
+import { getMountainHeight } from '../../engine/mountainMap';
 
 interface IceMonument3DProps {
   iceMaterial: THREE.Material;
@@ -101,9 +101,9 @@ function buildPolTGGlyphShapes(): { shape: THREE.Shape; offsetX: number }[] {
 }
 
 export function IceMonument3D({ iceMaterial, snowMaterial }: IceMonument3DProps) {
-  const monumentZ = 67.4;
-  const monumentX = getMainPisteX(63) - 2.35;
-  const baseGroundY = getMountainHeight(monumentX, monumentZ);
+  const monumentZ = 65.2;
+  const monumentX = 2.45;
+  const baseGroundY = Math.max(41.65, getMountainHeight(monumentX, monumentZ) + 0.65);
 
   const letterGeometries = useMemo(() => {
     const defs = buildPolTGGlyphShapes();
@@ -129,12 +129,12 @@ export function IceMonument3D({ iceMaterial, snowMaterial }: IceMonument3DProps)
 
   return (
     <group
-      position={[monumentX, baseGroundY - 0.15, monumentZ]}
-      rotation={[0, Math.PI - 0.22, 0]}
-      scale={1.85}
+      position={[monumentX, baseGroundY, monumentZ]}
+      rotation={[0, Math.PI - 0.72, 0]}
+      scale={1.68}
     >
-      {/* Sculpted Snow Drift Plinth anchoring the 3D Ice Letters into the summit ridge */}
-      <mesh position={[-0.35, 0.15, 0]} scale={[4.8, 0.48, 1.25]} material={snowMaterial} receiveShadow>
+      {/* Sculpted Snow Ridge Plinth anchoring the 3D Ice Letters high & unobstructed on the summit peak */}
+      <mesh position={[-0.35, -0.35, 0]} scale={[5.2, 1.05, 1.65]} material={snowMaterial} receiveShadow>
         <sphereGeometry args={[1, 20, 12]} />
       </mesh>
 

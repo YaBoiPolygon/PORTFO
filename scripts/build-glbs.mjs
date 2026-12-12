@@ -549,9 +549,17 @@ function buildCliffsideChaletModel() {
   root.add(westWallNorth, westWallSouth, westSill, westHeader);
 
   for (const sideZ of [-3.45, 3.45]) {
-    const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.1, 2.05), warmGlassGlow);
+    const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.05, 2.0), warmGlassGlow);
     sidePane.position.set(-4.05, 10.5, sideZ);
-    root.add(sidePane);
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 2.16), darkTimber);
+    trimTop.position.set(-4.05, 11.55, sideZ);
+    const trimBot = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 2.2), darkTimber);
+    trimBot.position.set(-4.05, 9.45, sideZ);
+    const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.47, 2.08, 0.1), darkTimber);
+    mullV.position.set(-4.05, 10.5, sideZ);
+    const mullH = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.09, 2.05), darkTimber);
+    mullH.position.set(-4.05, 10.5, sideZ);
+    root.add(sidePane, trimTop, trimBot, mullV, mullH);
   }
 
   for (const dir of [-1, 1]) {
@@ -680,8 +688,8 @@ function buildCliffsideChaletModel() {
 
   // 7. Cozy Dining Tables, Matte Seated Stickmen & Center Hero Coffee/Cocoa Table!
   const tables = [
-    { x: -1.6, z: 2.35, guests: [-0.7, 0.7], hero: false },
-    { x: -1.5, z: -2.35, guests: [-0.7, 0.7], hero: false },
+    { x: 0.45, z: 2.35, guests: [-0.7, 0.7], hero: false },
+    { x: 0.45, z: -2.35, guests: [-0.7, 0.7], hero: false },
     { x: -0.15, z: 0.0, guests: [], hero: true },
   ];
 

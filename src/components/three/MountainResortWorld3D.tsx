@@ -256,15 +256,14 @@ export function MountainResortWorld3D({
       });
     }
 
-    // Craggy Granite Cliff Boulders flanking the Ski Hut Terrace, Moguls & Summit Peaks
+    // Craggy Granite Cliff Boulders flanking outer slopes & summit ridges (never blocking Pol TG or hut orbit!)
     const boulderSpecs = [
-      { x: -3.2, z: -10.8, sx: 2.5, sy: 1.9, sz: 2.2 },
-      { x: -4.8, z: -24.8, sx: 2.4, sy: 1.8, sz: 2.1 },
-      { x: 11.4, z: -12.2, sx: 2.6, sy: 2.2, sz: 2.4 },
-      { x: -16.5, z: 68.5, sx: 4.6, sy: 3.7, sz: 3.9 },
-      { x: -1.8, z: 72.5, sx: 3.9, sy: 3.1, sz: 3.3 },
-      { x: -12.5, z: 24.0, sx: 3.1, sy: 2.2, sz: 2.8 },
-      { x: 11.8, z: 8.5, sx: 2.8, sy: 2.0, sz: 2.5 },
+      { x: -12.5, z: -12.5, sx: 2.4, sy: 1.8, sz: 2.1 },
+      { x: -11.5, z: -26.8, sx: 2.3, sy: 1.7, sz: 2.0 },
+      { x: -16.5, z: 68.5, sx: 4.5, sy: 3.5, sz: 3.8 },
+      { x: 12.8, z: 76.0, sx: 3.8, sy: 3.0, sz: 3.2 },
+      { x: -13.5, z: 24.0, sx: 3.0, sy: 2.1, sz: 2.6 },
+      { x: 13.8, z: 8.5, sx: 2.7, sy: 1.9, sz: 2.4 },
     ];
     const boulders = boulderSpecs.map((b) => ({
       pos: [b.x, getMountainHeight(b.x, b.z) + b.sy * 0.2, b.z] as [number, number, number],
@@ -453,14 +452,14 @@ export function MountainResortWorld3D({
     // 5. Bullet-Time Scrubbed Curling Steam Over Hero Coffee/Cocoa Cup (`HeroCocoaMug`)!
     if (cocoaSteamRef.current) {
       cocoaSteamRef.current.children.forEach((puff, idx) => {
-        const cycle = (virtualTime * 0.35 + idx * 0.2) % 1;
-        puff.position.y = cycle * 0.62;
-        puff.position.x = Math.sin(cycle * Math.PI * 2 + idx) * 0.042;
-        puff.position.z = Math.cos(cycle * Math.PI * 2 + idx) * 0.042;
-        const sc = 0.04 + cycle * 0.085;
+        const cycle = (virtualTime * 0.32 + idx * 0.125) % 1;
+        puff.position.y = 0.06 + cycle * 0.78;
+        puff.position.x = Math.sin(cycle * Math.PI * 2.4 + idx) * 0.065;
+        puff.position.z = Math.cos(cycle * Math.PI * 2.4 + idx) * 0.065;
+        const sc = 0.18 + cycle * 0.34;
         puff.scale.setScalar(sc);
         const mat = (puff as THREE.Sprite).material as THREE.SpriteMaterial;
-        mat.opacity = Math.sin(cycle * Math.PI) * 0.34;
+        mat.opacity = Math.sin(cycle * Math.PI) * 0.56;
       });
     }
 
@@ -526,8 +525,9 @@ export function MountainResortWorld3D({
         />
       </Environment>
 
-      {/* Deep Cobalt-Blue Sky Shadows + Low-Angle Grazing Golden Sun Defining Every Snow Bump & Mogul! */}
-      <hemisphereLight args={['#8ec5fc', '#1e3a5f', 0.42]} />
+      {/* Deep Cobalt-Blue Sky Shadows + Low-Angle Grazing Golden Sun + Alpine Snow-Bounce Fill Light! */}
+      <hemisphereLight args={['#8ec5fc', '#1e3a5f', 0.46]} />
+      <directionalLight position={[-36, 14, -44]} intensity={0.85} color="#dbeafe" />
       <directionalLight
         ref={sunLightRef}
         position={[82, 21, 14]}
@@ -675,13 +675,13 @@ export function MountainResortWorld3D({
 
         {/* Bullet-Time Scrubbed Curling Steam Sprites Rising Over Hero Oak Table & Coffee/Cocoa Mug! */}
         <group ref={cocoaSteamRef} position={[-0.03, 9.84, 0]}>
-          {[0, 1, 2, 3, 4].map((idx) => (
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
             <sprite key={idx}>
               <spriteMaterial
                 map={pbr.softParticleTex}
-                color="#fffaf0"
+                color="#fffdf8"
                 transparent
-                opacity={0.3}
+                opacity={0.48}
                 depthWrite={false}
               />
             </sprite>

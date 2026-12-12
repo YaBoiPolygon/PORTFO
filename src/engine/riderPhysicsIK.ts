@@ -127,7 +127,7 @@ export function evaluateSnowboarderPhysics(t: number): RiderPhysicsState {
   if (t < 0.128) {
     airborne = true;
     const uJump = t / 0.128;
-    airHeight = Math.pow(1 - uJump, 1.72) * 3.8 + Math.sin(uJump * Math.PI) * 0.9;
+    airHeight = Math.pow(1 - uJump, 1.72) * 4.85 + Math.sin(uJump * Math.PI) * 0.95;
     grabBlend = 1 - smoothstep(0.075, 0.122, t);
   }
 
@@ -162,7 +162,7 @@ export function evaluateSnowboarderPhysics(t: number): RiderPhysicsState {
   } else if (t < 0.128) {
     // Hero Method Air Stunt exposing "PORTFOLIO" on underside of snowboard!
     const heroTweak = 1 - smoothstep(0.0, 0.095, t);
-    edgeRoll = heroTweak * 1.16 + grabBlend * 0.22;
+    edgeRoll = heroTweak * 1.22 + grabBlend * 0.22;
   } else {
     edgeRoll = grabBlend * 0.24;
   }
@@ -184,9 +184,9 @@ export function evaluateSnowboarderPhysics(t: number): RiderPhysicsState {
   _basisMat.makeBasis(_fwd, _yAxis, _zAxis);
   const boardQuat = new THREE.Quaternion().setFromRotationMatrix(_basisMat);
 
-  // Mid-air Hero Method Shifty Yaw (-0.50 rad) at t=0 so the underside "PORTFOLIO" base faces squarely at the hero lens, untwisting cleanly before touchdown!
+  // Mid-air Hero Method Shifty Yaw (-0.82 rad) at t=0 so the underside "PORTFOLIO" base faces squarely at the hero lens, untwisting cleanly before touchdown!
   if (t < 0.105) {
-    const heroShiftyYaw = -0.50 * (1 - smoothstep(0.0, 0.102, t));
+    const heroShiftyYaw = -0.82 * (1 - smoothstep(0.0, 0.102, t));
     _shiftyQuat.setFromAxisAngle(_yUnit, heroShiftyYaw);
     boardQuat.premultiply(_shiftyQuat);
   }

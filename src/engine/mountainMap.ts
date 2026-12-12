@@ -164,16 +164,15 @@ export function getMountainHeight(x: number, z: number): number {
     h = lerp(h, kickerY, blend);
   }
 
-  // 5. Standalone / Cliffside Hut Terrace Pad (X = -8.5..+11.5, Z = -11.0..-26.5 -> level snow yard at Y = 5.0m!)
-  // Because the terrain levels cleanly to Y = 5.0m all around the 4 walls of the hut, our wide 360° drone orbit
-  // sees ALL FOUR LOG-AND-STONE WALLS, THE PITCHED SNOWY GABLE ROOF, ICICLES, BALCONY, AND GLOWING WINDOWS!
-  if (x > -9.5 && x < 12.2 && z < -10.6 && z > -27.2) {
+  // 5. Open Scenic Alpine Hut Snow Plateau (X = -16..+16, Z = -9.5..-35.0 -> broad smooth snow yard at Y = 5.0m!)
+  // Wide cosine transition eliminates any narrow trench walls around the 4-sided ski hut while keeping the uphill kicker crisp!
+  if (x > -17.0 && x < 17.5 && z < -9.8 && z > -36.0) {
     const padMask =
-      smoothstep(-9.5, -5.0, x) *
-      (1 - smoothstep(9.6, 12.2, x)) *
-      smoothstep(-27.2, -24.2, z) *
-      (1 - smoothstep(-12.2, -10.6, z));
-    h = lerp(h, CHALET_ANCHOR.groundFloorY, padMask * 0.96);
+      smoothstep(-17.0, -7.5, x) *
+      (1 - smoothstep(10.8, 17.5, x)) *
+      smoothstep(-36.0, -26.5, z) *
+      (1 - smoothstep(-13.2, -9.8, z));
+    h = lerp(h, CHALET_ANCHOR.groundFloorY, padMask * 0.97);
   }
 
   return h;
