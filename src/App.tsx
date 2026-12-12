@@ -5,8 +5,11 @@ import Lenis from 'lenis';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OverlayUI } from './components/OverlayUI';
-import { MountainResortWorld3D } from './components/three/MountainResortWorld3D';
-import { clamp } from './engine/mountainMap';
+import {
+  MountainResortWorld3D,
+  WorldInfoModalType,
+} from './components/three/MountainResortWorld3D';
+import { clamp, remapBulletTimeScroll } from './engine/mountainMap';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -19,13 +22,12 @@ export default function App() {
 
   const [scrollPhase, setScrollPhase] = useState(0);
   const [portalFlash, setPortalFlash] = useState(0);
-  const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>('estonia-korea');
-  const [selectedVentureId, setSelectedVentureId] = useState<string | null>('cor-cocoa');
+  const [activeInfoModal, setActiveInfoModal] = useState<WorldInfoModalType>(null);
   const [workshopOpen, setWorkshopOpen] = useState(false);
 
   useEffect(() => {
     const lenis = new Lenis({
-      duration: 1.35,
+      duration: 1.25,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
     });
@@ -47,11 +49,12 @@ export default function App() {
           trigger: runwayRef.current,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: 0.75,
+          scrub: 0.55,
           onUpdate: (self) => {
-            progressRef.current = self.progress;
+            const remapped = remapBulletTimeScroll(self.progress);
+            progressRef.current = remapped;
             setScrollPhase((prev) =>
-              Math.abs(self.progress - prev) > 0.006 ? self.progress : prev
+              Math.abs(remapped - prev) > 0.006 ? remapped : prev
             );
           },
         },
@@ -60,9 +63,9 @@ export default function App() {
 
     const onMouseMove = (e: MouseEvent) => {
       if (dragOriginRef.current) return;
-      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.75;
-      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.55;
-      orbitRef.current = { x: clamp(nx, -0.65, 0.65), y: clamp(ny, -0.45, 0.45) };
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.65;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.45;
+      orbitRef.current = { x: clamp(nx, -0.55, 0.55), y: clamp(ny, -0.4, 0.4) };
     };
     window.addEventListener('mousemove', onMouseMove, { passive: true });
 
@@ -78,7 +81,7 @@ export default function App() {
     const clamped = clamp(targetT, 0, 1);
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     if (lenisRef.current) {
-      lenisRef.current.scrollTo(clamped * maxScroll, { duration: 1.5 });
+      lenisRef.current.scrollTo(clamped * maxScroll, { duration: 1.4 });
     } else {
       window.scrollTo({ top: clamped * maxScroll, behavior: 'smooth' });
     }
@@ -99,8 +102,8 @@ export default function App() {
     const dx = (e.clientX - dragOriginRef.current.x) / 240;
     const dy = (e.clientY - dragOriginRef.current.y) / 240;
     orbitRef.current = {
-      x: clamp(dragOriginRef.current.ox - dx, -1.2, 1.2),
-      y: clamp(dragOriginRef.current.oy - dy, -0.8, 0.8),
+      x: clamp(dragOriginRef.current.ox - dx, -1.1, 1.1),
+      y: clamp(dragOriginRef.current.oy - dy, -0.75, 0.75),
     };
   };
 
@@ -116,20 +119,20 @@ export default function App() {
       onPointerUp={handleDragEnd}
       onPointerCancel={handleDragEnd}
     >
-      {/* Extended 850vh Smooth Scroll Runway for Silky Micro-Frame Control */}
-      <div ref={runwayRef} className="w-full" style={{ height: '850vh' }} aria-hidden="true" />
+      {/* Extended 900vh Smooth Bullet-Time Runway for Keyframe-to-Keyframe Scrubbing */}
+      <div ref={runwayRef} className="w-full" style={{ height: '900vh' }} aria-hidden="true" />
 
       {/* Real-Time PBR WebGL 3D Resort World with ACES Filmic Tone Mapping */}
       <div className="fixed inset-0 z-0 h-screen w-screen">
         <Canvas
           shadows
-          dpr={[1, 1.6]}
-          camera={{ position: [-9.2, 40.2, 55.4], fov: 47, near: 0.12, far: 950 }}
+          dpr={[1, 1.65]}
+          camera={{ position: [-9.8, 42.1, 54.6], fov: 46, near: 0.12, far: 950 }}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.08,
+            toneMappingExposure: 1.04,
           }}
         >
           <Suspense fallback={null}>
@@ -138,23 +141,20 @@ export default function App() {
               orbitRef={orbitRef}
               scrollPhase={scrollPhase}
               onPortalFlashChange={setPortalFlash}
-              onSelectMilestone={setSelectedMilestoneId}
-              onSelectVenture={setSelectedVentureId}
+              onOpenInfoModal={setActiveInfoModal}
               onOpenWorkshop={() => setWorkshopOpen(true)}
             />
           </Suspense>
         </Canvas>
       </div>
 
-      {/* Minimalist Cinema HUD, Workshop Drawer, Ventures & Sunset Contact Card */}
+      {/* Zero-Slop Diegetic Cinema Overlay & Interactive Modals */}
       <OverlayUI
         scrollPhase={scrollPhase}
         portalFlash={portalFlash}
-        selectedMilestoneId={selectedMilestoneId}
-        selectedVentureId={selectedVentureId}
+        activeInfoModal={activeInfoModal}
         workshopOpen={workshopOpen}
-        onSelectMilestone={setSelectedMilestoneId}
-        onSelectVenture={setSelectedVentureId}
+        onSetActiveInfoModal={setActiveInfoModal}
         onSetWorkshopOpen={setWorkshopOpen}
         onJumpToT={jumpToT}
       />

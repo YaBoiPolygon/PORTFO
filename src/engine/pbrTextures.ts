@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 
-/**
- * Deterministic fast 2D hash & value/fbm noise for crisp procedural 1024px PBR maps
- * (Snow micro-ripples & corduroy, stratified alpine granite, hand-hewn log bark/grain, river stone masonry).
- */
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function smoothstepLocal(e0: number, e1: number, x: number): number {
+  const t = clamp((x - e0) / Math.max(0.0001, e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 function hash2(x: number, y: number): number {
   const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return h - Math.floor(h);
@@ -37,9 +42,6 @@ function fbm(x: number, y: number, octaves = 4): number {
   return val;
 }
 
-/**
- * Converts a greyscale height buffer (w x h) into a Three.js tangent-space NormalMap DataTexture.
- */
 function heightToNormalTexture(
   heights: Float32Array,
   w: number,
@@ -83,45 +85,224 @@ function heightToNormalTexture(
   return tex;
 }
 
+/**
+ * Soft radial Gaussian sprite texture so frozen snow spray, powder mist,
+ * and hearth sparks render as photorealistic volumetric particles (zero square quads).
+ */
+export function createSoftParticleSpriteTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const half = size / 2;
+
+  const grad = ctx.createRadialGradient(half, half, 1, half, half, half);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.82)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.24)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generates the High-Resolution Custom Die-Cut Snowboard Underside ("PORTFOLIO") Texture
+ * so when the rider tweaks his mid-air hero stunt, the bottom of the board reads "PORTFOLIO" crisply!
+ */
+export function createSnowboardBasePortfolioTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Matte sintered graphite-black base with subtle cyan/ice geometric accent slashes
+  const bg = ctx.createLinearGradient(0, 0, 1024, 256);
+  bg.addColorStop(0, '#090d14');
+  bg.addColorStop(0.5, '#111722');
+  bg.addColorStop(1, '#090d14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Subtle nose & tail die-cut speed chevrons
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(45, 0);
+  ctx.lineTo(105, 0);
+  ctx.lineTo(55, 256);
+  ctx.lineTo(0, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.moveTo(965, 0);
+  ctx.lineTo(1024, 0);
+  ctx.lineTo(975, 256);
+  ctx.lineTo(918, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp Perimeter Rail Pin-Stripe
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(18, 18, 988, 220);
+
+  // Bold Die-Cut White Block Typography: "PORTFOLIO"
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 132px "Syne", "Space Grotesk", "Arial Black", sans-serif';
+  ctx.fillStyle = '#f8fafc';
+  ctx.letterSpacing = '6px';
+  ctx.fillText('PORTFOLIO', 514, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Generates an Engraved / Frosted 3D Relief Ice-Face Texture for Giant Falling Ice Blocks
+ * so text looks physically chiseled & frozen deep inside translucent glacial ice!
+ */
+export function createCarvedIceBlockFaceTexture(
+  kicker: string,
+  headline: string,
+  subline: string,
+  accentHex = '#bae6fd'
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d')!;
+
+  // Semi-translucent frosty glacial fracture backdrop
+  const bg = ctx.createLinearGradient(0, 0, 1024, 640);
+  bg.addColorStop(0, 'rgba(186, 230, 253, 0.32)');
+  bg.addColorStop(0.5, 'rgba(125, 211, 252, 0.18)');
+  bg.addColorStop(1, 'rgba(224, 242, 254, 0.38)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 640);
+
+  // Diagonal internal ice stress cracks
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(60, 40);
+  ctx.lineTo(220, 145);
+  ctx.lineTo(310, 120);
+  ctx.moveTo(940, 560);
+  ctx.lineTo(790, 460);
+  ctx.lineTo(720, 495);
+  ctx.stroke();
+
+  // Frosted Rim Bevel Frame
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(24, 24, 976, 592);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Kicker chiseled tag
+  ctx.font = '800 34px "JetBrains Mono", monospace';
+  ctx.fillStyle = accentHex;
+  ctx.shadowColor = 'rgba(8, 47, 73, 0.85)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.fillText(kicker, 512, 145, 920);
+
+  // Deeply Chiseled 3D Bevel Ice Headline (dark ice depth shadow + crisp snow-packed white face!)
+  ctx.font = '900 96px "Syne", "Space Grotesk", system-ui, sans-serif';
+  ctx.shadowColor = 'rgba(7, 34, 59, 0.95)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(headline, 512, 305, 920);
+
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = '#e0f2fe';
+  ctx.lineWidth = 3;
+  ctx.strokeText(headline, 512, 305, 920);
+
+  // Subline packed frost text
+  ctx.font = '700 40px "Space Grotesk", system-ui, sans-serif';
+  ctx.shadowColor = 'rgba(7, 34, 59, 0.9)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#f0f9ff';
+  ctx.fillText(subline, 512, 462, 900);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export interface PbrMaterialSet {
-  snowMat: THREE.MeshPhysicalMaterial;
-  pisteMat: THREE.MeshPhysicalMaterial;
+  snowMat: THREE.MeshStandardMaterial;
+  pisteMat: THREE.MeshStandardMaterial;
   graniteRockMat: THREE.MeshStandardMaterial;
   timberLogMat: THREE.MeshStandardMaterial;
+  warmTimberMat: THREE.MeshStandardMaterial;
   oakPlankMat: THREE.MeshStandardMaterial;
+  weatheredWoodMat: THREE.MeshStandardMaterial;
   stoneMasonryMat: THREE.MeshStandardMaterial;
   iceCrystalMat: THREE.MeshPhysicalMaterial;
+  matteCharcoalStickmanMat: THREE.MeshPhysicalMaterial;
+  boardBasePortfolioMat: THREE.MeshStandardMaterial;
+  softParticleTex: THREE.CanvasTexture;
+  snowNormalTex: THREE.DataTexture;
   dispose: () => void;
 }
 
 export function createAlpinePbrMaterials(): PbrMaterialSet {
   const textures: THREE.Texture[] = [];
+  const softParticleTex = createSoftParticleSpriteTexture();
+  const boardPortfolioTex = createSnowboardBasePortfolioTexture();
+  textures.push(softParticleTex, boardPortfolioTex);
 
-  // 1. Groomed & Wind-Sculpted Snow Albedo + Micro-Sparkle Normal Map (256x256 seamless tiled)
+  // 1. High-Definition Wind-Sculpted Alpine Snow (pronounced wind-ripples & micro-grain so bumps & hills read clearly!)
   const sw = 256;
   const sh = 256;
   const snowHeight = new Float32Array(sw * sh);
-  const pisteHeight = new Float32Array(sw * sh);
   const snowAlbedoData = new Uint8Array(sw * sh * 4);
+  const fabricHeight = new Float32Array(128 * 128);
+
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      fabricHeight[y * 128 + x] = hash2(x * 1.7, y * 1.9) * 0.5 + fbm(x * 0.25, y * 0.25, 2) * 0.5;
+    }
+  }
+  const fabricNormalTex = heightToNormalTexture(fabricHeight, 128, 128, 0.9, 8, 8);
+  textures.push(fabricNormalTex);
 
   for (let y = 0; y < sh; y++) {
     for (let x = 0; x < sw; x++) {
-      const u = x / sw;
-      const v = y / sh;
-      // Seamless periodic domain sampling
-      const n1 = fbm(Math.sin(u * Math.PI * 2) * 3.5 + 10, Math.sin(v * Math.PI * 2) * 3.5 + 10, 4);
-      const microGlint = hash2(x * 1.7, y * 2.3) > 0.965 ? 0.35 : 0;
-      snowHeight[y * sw + x] = n1 * 0.75 + microGlint * 0.4;
+      const ax = (x / sw) * Math.PI * 2;
+      const ay = (y / sh) * Math.PI * 2;
+      const nx = Math.cos(ax) * 2.8 + Math.cos(ay) * 0.9 + 12.0;
+      const ny = Math.sin(ax) * 2.8 + Math.sin(ay) * 2.6 + 12.0;
 
-      // Groomed corduroy ribs along ski run
-      const corduroy = Math.sin(u * Math.PI * 2 * 36) * 0.16;
-      pisteHeight[y * sw + x] = n1 * 0.4 + corduroy + microGlint * 0.3;
+      // Multi-scale wind-sastrugi snow drifts + fine powder grain
+      const sastrugi = fbm(nx * 1.4, ny * 0.75, 4);
+      const grain = hash2(x * 1.3, y * 1.9) * 0.16;
+      snowHeight[y * sw + x] = sastrugi * 0.84 + grain;
 
       const idx = (y * sw + x) * 4;
-      const shade = 236 + Math.round(n1 * 18);
-      snowAlbedoData[idx] = Math.min(255, shade);
-      snowAlbedoData[idx + 1] = Math.min(255, shade + 3);
-      snowAlbedoData[idx + 2] = 255;
+      // Slightly deeper cool-ivory range (216..248) so sunlit highlights pop instead of clipping at 255!
+      const lum = 218 + Math.round(sastrugi * 28);
+      snowAlbedoData[idx] = clamp(lum, 0, 250);
+      snowAlbedoData[idx + 1] = clamp(lum + 3, 0, 252);
+      snowAlbedoData[idx + 2] = clamp(lum + 9, 0, 255);
       snowAlbedoData[idx + 3] = 255;
     }
   }
@@ -129,148 +310,206 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
   const snowColorTex = new THREE.DataTexture(snowAlbedoData, sw, sh, THREE.RGBAFormat);
   snowColorTex.wrapS = THREE.RepeatWrapping;
   snowColorTex.wrapT = THREE.RepeatWrapping;
-  snowColorTex.repeat.set(28, 28);
+  snowColorTex.repeat.set(26, 26);
   snowColorTex.colorSpace = THREE.SRGBColorSpace;
   snowColorTex.needsUpdate = true;
 
-  const snowNormalTex = heightToNormalTexture(snowHeight, sw, sh, 2.6, 32, 32);
-  const pisteNormalTex = heightToNormalTexture(pisteHeight, sw, sh, 3.1, 22, 40);
-  textures.push(snowColorTex, snowNormalTex, pisteNormalTex);
+  const snowNormalTex = heightToNormalTexture(snowHeight, sw, sh, 2.8, 28, 28);
+  textures.push(snowColorTex, snowNormalTex);
 
-  const snowMat = new THREE.MeshPhysicalMaterial({
+  const snowMat = new THREE.MeshStandardMaterial({
     map: snowColorTex,
     normalMap: snowNormalTex,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    color: '#f4f8ff',
-    roughness: 0.46,
-    metalness: 0.02,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.35,
-    sheen: 0.45,
-    sheenColor: new THREE.Color('#dbeafe'),
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    color: '#edf4fc',
+    roughness: 0.72,
+    metalness: 0.01,
   });
 
-  const pisteMat = new THREE.MeshPhysicalMaterial({
+  const pisteMat = new THREE.MeshStandardMaterial({
     map: snowColorTex,
-    normalMap: pisteNormalTex,
-    normalScale: new THREE.Vector2(0.65, 0.65),
-    color: '#f8fbff',
-    roughness: 0.38,
-    metalness: 0.03,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.3,
+    normalMap: snowNormalTex,
+    normalScale: new THREE.Vector2(0.68, 0.68),
+    color: '#f1f6fd',
+    roughness: 0.68,
+    metalness: 0.01,
   });
 
-  // 2. Stratified Craggy Alpine Granite Rock + Snow-Dusted Crevices
+  // Matte-Velvet Charcoal Neoprene Material for Stickman (ZERO weird glossy oil/plastic reflection!)
+  const matteCharcoalStickmanMat = new THREE.MeshPhysicalMaterial({
+    color: '#181b22',
+    normalMap: fabricNormalTex,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughness: 0.78,
+    metalness: 0.02,
+    clearcoat: 0.0,
+    sheen: 0.28,
+    sheenRoughness: 0.82,
+    sheenColor: new THREE.Color('#64748b'),
+    envMapIntensity: 0.35,
+  });
+
+  const boardBasePortfolioMat = new THREE.MeshStandardMaterial({
+    map: boardPortfolioTex,
+    roughness: 0.24,
+    metalness: 0.18,
+  });
+
+  // 2. Stratified Craggy Alpine Granite Rock + Frost Crevices
   const rw = 256;
   const rh = 256;
   const rockHeight = new Float32Array(rw * rh);
   const rockColorData = new Uint8Array(rw * rh * 4);
   for (let y = 0; y < rh; y++) {
     for (let x = 0; x < rw; x++) {
-      const u = (x / rw) * 8;
-      const v = (y / rh) * 8;
-      const strata = fbm(u * 1.1, v * 3.4, 5);
-      const crag = Math.abs(fbm(u * 2.5 + 5, v * 2.5 + 3, 4) - 0.5) * 2;
+      const u = (x / rw) * 7;
+      const v = (y / rh) * 7;
+      const strata = fbm(u * 1.1, v * 3.1, 5);
+      const crag = Math.abs(fbm(u * 2.4 + 5, v * 2.4 + 3, 4) - 0.5) * 2;
       const h = strata * 0.65 + crag * 0.35;
       rockHeight[y * rw + x] = h;
 
       const idx = (y * rw + x) * 4;
-      // Snow frost settling inside high strata cracks
-      const frost = h > 0.68 ? (h - 0.68) * 2.6 : 0;
-      const base = 58 + Math.round(h * 56);
-      rockColorData[idx] = Math.min(255, Math.round(base * (1 - frost) + 238 * frost));
-      rockColorData[idx + 1] = Math.min(255, Math.round((base + 3) * (1 - frost) + 244 * frost));
-      rockColorData[idx + 2] = Math.min(255, Math.round((base + 9) * (1 - frost) + 252 * frost));
+      const frost = h > 0.68 ? (h - 0.68) * 2.5 : 0;
+      const base = 54 + Math.round(h * 56);
+      rockColorData[idx] = Math.min(255, Math.round(base * (1 - frost) + 232 * frost));
+      rockColorData[idx + 1] = Math.min(255, Math.round((base + 3) * (1 - frost) + 239 * frost));
+      rockColorData[idx + 2] = Math.min(255, Math.round((base + 8) * (1 - frost) + 248 * frost));
       rockColorData[idx + 3] = 255;
     }
   }
   const rockColorTex = new THREE.DataTexture(rockColorData, rw, rh, THREE.RGBAFormat);
   rockColorTex.wrapS = THREE.RepeatWrapping;
   rockColorTex.wrapT = THREE.RepeatWrapping;
-  rockColorTex.repeat.set(6, 6);
+  rockColorTex.repeat.set(4, 4);
   rockColorTex.colorSpace = THREE.SRGBColorSpace;
   rockColorTex.needsUpdate = true;
-  const rockNormalTex = heightToNormalTexture(rockHeight, rw, rh, 6.5, 6, 6);
+  const rockNormalTex = heightToNormalTexture(rockHeight, rw, rh, 5.6, 4, 4);
   textures.push(rockColorTex, rockNormalTex);
 
   const graniteRockMat = new THREE.MeshStandardMaterial({
     map: rockColorTex,
     normalMap: rockNormalTex,
     normalScale: new THREE.Vector2(1.15, 1.15),
-    roughness: 0.84,
-    metalness: 0.06,
-  });
-
-  // 3. Hand-Hewn Alpine Timber & Warm Interior Oak Planks
-  const ww = 256;
-  const wh = 256;
-  const woodHeight = new Float32Array(ww * wh);
-  const woodColorData = new Uint8Array(ww * wh * 4);
-  for (let y = 0; y < wh; y++) {
-    for (let x = 0; x < ww; x++) {
-      const u = (x / ww) * 12;
-      const v = (y / wh) * 3;
-      const grain = Math.sin(u * 6.5 + fbm(u * 0.8, v * 2.2, 3) * 5.0) * 0.5 + 0.5;
-      const plankSeam = y % 32 < 2 ? 0.15 : 1.0;
-      const h = grain * 0.7 * plankSeam;
-      woodHeight[y * ww + x] = h;
-
-      const idx = (y * ww + x) * 4;
-      woodColorData[idx] = Math.round((88 + grain * 48) * plankSeam);
-      woodColorData[idx + 1] = Math.round((52 + grain * 29) * plankSeam);
-      woodColorData[idx + 2] = Math.round((27 + grain * 15) * plankSeam);
-      woodColorData[idx + 3] = 255;
-    }
-  }
-  const woodColorTex = new THREE.DataTexture(woodColorData, ww, wh, THREE.RGBAFormat);
-  woodColorTex.wrapS = THREE.RepeatWrapping;
-  woodColorTex.wrapT = THREE.RepeatWrapping;
-  woodColorTex.repeat.set(4, 4);
-  woodColorTex.colorSpace = THREE.SRGBColorSpace;
-  woodColorTex.needsUpdate = true;
-  const woodNormalTex = heightToNormalTexture(woodHeight, ww, wh, 3.8, 4, 4);
-  textures.push(woodColorTex, woodNormalTex);
-
-  const timberLogMat = new THREE.MeshStandardMaterial({
-    map: woodColorTex,
-    normalMap: woodNormalTex,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.68,
+    roughness: 0.86,
     metalness: 0.05,
   });
 
-  const oakPlankMat = new THREE.MeshStandardMaterial({
-    map: woodColorTex,
+  // 3. Hand-Hewn Alpine Log Walls, Oak Planks & Weathered Wood
+  const ww = 256;
+  const wh = 256;
+  const woodHeight = new Float32Array(ww * wh);
+  const darkWoodData = new Uint8Array(ww * wh * 4);
+  const warmOakData = new Uint8Array(ww * wh * 4);
+  const floorPlankData = new Uint8Array(ww * wh * 4);
+
+  for (let y = 0; y < wh; y++) {
+    const plankIdx = Math.floor(y / 42);
+    const plankTone = (hash2(plankIdx, 7) - 0.5) * 18;
+    const isGroove = y % 42 === 0;
+
+    for (let x = 0; x < ww; x++) {
+      const u = (x / ww) * 3.0;
+      const v = (y / wh) * 18.0;
+      const fiber = Math.sin(v * 3.2 + fbm(u * 2.1, v * 0.7, 3) * 4.2) * 0.5 + 0.5;
+      const fine = fbm(u * 12, v * 2.5, 2) * 0.25;
+      const gVal = clamp(fiber * 0.78 + fine, 0, 1);
+
+      woodHeight[y * ww + x] = isGroove ? 0.08 : gVal;
+      const idx = (y * ww + x) * 4;
+
+      darkWoodData[idx] = Math.round(58 + gVal * 34);
+      darkWoodData[idx + 1] = Math.round(35 + gVal * 21);
+      darkWoodData[idx + 2] = Math.round(19 + gVal * 11);
+      darkWoodData[idx + 3] = 255;
+
+      warmOakData[idx] = Math.round(116 + gVal * 48);
+      warmOakData[idx + 1] = Math.round(70 + gVal * 30);
+      warmOakData[idx + 2] = Math.round(37 + gVal * 17);
+      warmOakData[idx + 3] = 255;
+
+      const grooveMult = isGroove ? 0.42 : 1.0;
+      floorPlankData[idx] = Math.round(clamp(110 + plankTone + gVal * 36, 30, 220) * grooveMult);
+      floorPlankData[idx + 1] = Math.round(clamp(69 + plankTone * 0.7 + gVal * 23, 20, 180) * grooveMult);
+      floorPlankData[idx + 2] = Math.round(clamp(39 + plankTone * 0.4 + gVal * 13, 12, 140) * grooveMult);
+      floorPlankData[idx + 3] = 255;
+    }
+  }
+
+  const makeWoodTex = (arr: Uint8Array<ArrayBuffer>, rx: number, ry: number) => {
+    const t = new THREE.DataTexture(arr, ww, wh, THREE.RGBAFormat);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    textures.push(t);
+    return t;
+  };
+
+  const darkWoodTex = makeWoodTex(darkWoodData, 2, 2);
+  const warmWoodTex = makeWoodTex(warmOakData, 2, 3);
+  const floorPlankTex = makeWoodTex(floorPlankData, 3, 5);
+  const woodNormalTex = heightToNormalTexture(woodHeight, ww, wh, 2.5, 3, 4);
+  textures.push(woodNormalTex);
+
+  const timberLogMat = new THREE.MeshStandardMaterial({
+    map: darkWoodTex,
     normalMap: woodNormalTex,
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    color: '#d6a172',
-    roughness: 0.44,
-    metalness: 0.06,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 0.78,
+    metalness: 0.04,
   });
 
-  // 4. River Stone Masonry for Chalet Lower Foundation, Chimney & Hearth Fireplace
+  const warmTimberMat = new THREE.MeshStandardMaterial({
+    map: warmWoodTex,
+    normalMap: woodNormalTex,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.66,
+    metalness: 0.04,
+  });
+
+  const oakPlankMat = new THREE.MeshStandardMaterial({
+    map: floorPlankTex,
+    normalMap: woodNormalTex,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+
+  const weatheredWoodMat = new THREE.MeshStandardMaterial({
+    map: warmWoodTex,
+    normalMap: woodNormalTex,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    color: '#b89f8a',
+    roughness: 0.86,
+    metalness: 0.03,
+  });
+
+  // 4. Organic River-Stone Masonry
   const mw = 256;
   const mh = 256;
   const stoneHeight = new Float32Array(mw * mh);
   const stoneColorData = new Uint8Array(mw * mh * 4);
   for (let y = 0; y < mh; y++) {
     for (let x = 0; x < mw; x++) {
-      const row = Math.floor(y / 28);
-      const xShift = (row % 2) * 22;
-      const cellX = ((x + xShift) % 44) / 44;
-      const cellY = (y % 28) / 28;
+      const warpX = x + fbm((x / mw) * 6, (y / mh) * 6, 2) * 18;
+      const warpY = y + fbm((x / mw) * 6 + 9, (y / mh) * 6 + 4, 2) * 12;
+      const row = Math.floor(warpY / 32);
+      const xShift = (row % 2) * 24;
+      const cellX = ((((warpX + xShift) % 48) + 48) % 48) / 48;
+      const cellY = (((warpY % 32) + 32) % 32) / 32;
       const edgeDist = Math.min(cellX, 1 - cellX, cellY, 1 - cellY);
-      const mortar = edgeDist < 0.09 ? 0.15 : 1.0;
-      const blockHash = hash2(Math.floor((x + xShift) / 44), row);
+      const mortar = smoothstepLocal(0.04, 0.14, edgeDist);
+      const blockSeed = hash2(Math.floor((warpX + xShift) / 48), row);
       const rough = fbm((x / mw) * 14, (y / mh) * 14, 3);
-      stoneHeight[y * mw + x] = mortar * (0.65 + rough * 0.35);
+      stoneHeight[y * mw + x] = mortar * (0.62 + rough * 0.38);
 
       const idx = (y * mw + x) * 4;
-      const warmTint = Math.round(blockHash * 26);
-      const lum = mortar < 0.5 ? 52 : 82 + Math.round(rough * 38);
-      stoneColorData[idx] = Math.min(255, lum + warmTint);
-      stoneColorData[idx + 1] = Math.min(255, lum + Math.round(warmTint * 0.6));
+      const warmTint = Math.round(blockSeed * 28);
+      const lum = Math.round(48 * (1 - mortar) + (86 + rough * 42) * mortar);
+      stoneColorData[idx] = Math.min(255, lum + Math.round(warmTint * mortar));
+      stoneColorData[idx + 1] = Math.min(255, lum + Math.round(warmTint * 0.55 * mortar));
       stoneColorData[idx + 2] = Math.min(255, lum + 4);
       stoneColorData[idx + 3] = 255;
     }
@@ -278,34 +517,34 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
   const stoneColorTex = new THREE.DataTexture(stoneColorData, mw, mh, THREE.RGBAFormat);
   stoneColorTex.wrapS = THREE.RepeatWrapping;
   stoneColorTex.wrapT = THREE.RepeatWrapping;
-  stoneColorTex.repeat.set(4, 3);
+  stoneColorTex.repeat.set(3, 3);
   stoneColorTex.colorSpace = THREE.SRGBColorSpace;
   stoneColorTex.needsUpdate = true;
-  const stoneNormalTex = heightToNormalTexture(stoneHeight, mw, mh, 5.5, 4, 3);
+  const stoneNormalTex = heightToNormalTexture(stoneHeight, mw, mh, 5.2, 3, 3);
   textures.push(stoneColorTex, stoneNormalTex);
 
   const stoneMasonryMat = new THREE.MeshStandardMaterial({
     map: stoneColorTex,
     normalMap: stoneNormalTex,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughness: 0.86,
+    normalScale: new THREE.Vector2(1.08, 1.08),
+    roughness: 0.88,
     metalness: 0.04,
   });
 
-  // 5. Glacial Refractive Ice Crystal Material for "Pol TG" Summit Monument
+  // 5. Glacial Refractive Ice Crystal Material
   const iceCrystalMat = new THREE.MeshPhysicalMaterial({
-    color: '#d8f1ff',
-    emissive: '#38bdf8',
+    color: '#cceeff',
+    emissive: '#0284c7',
     emissiveIntensity: 0.14,
-    roughness: 0.1,
-    metalness: 0.08,
-    transmission: 0.76,
+    roughness: 0.11,
+    metalness: 0.05,
+    transmission: 0.74,
     thickness: 2.2,
     ior: 1.31,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
     normalMap: snowNormalTex,
-    normalScale: new THREE.Vector2(0.22, 0.22),
+    normalScale: new THREE.Vector2(0.32, 0.32),
   });
 
   return {
@@ -313,18 +552,28 @@ export function createAlpinePbrMaterials(): PbrMaterialSet {
     pisteMat,
     graniteRockMat,
     timberLogMat,
+    warmTimberMat,
     oakPlankMat,
+    weatheredWoodMat,
     stoneMasonryMat,
     iceCrystalMat,
+    matteCharcoalStickmanMat,
+    boardBasePortfolioMat,
+    softParticleTex,
+    snowNormalTex,
     dispose: () => {
       textures.forEach((t) => t.dispose());
       snowMat.dispose();
       pisteMat.dispose();
       graniteRockMat.dispose();
       timberLogMat.dispose();
+      warmTimberMat.dispose();
       oakPlankMat.dispose();
+      weatheredWoodMat.dispose();
       stoneMasonryMat.dispose();
       iceCrystalMat.dispose();
+      matteCharcoalStickmanMat.dispose();
+      boardBasePortfolioMat.dispose();
     },
   };
 }

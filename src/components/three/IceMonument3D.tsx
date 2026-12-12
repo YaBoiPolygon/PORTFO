@@ -101,8 +101,8 @@ function buildPolTGGlyphShapes(): { shape: THREE.Shape; offsetX: number }[] {
 }
 
 export function IceMonument3D({ iceMaterial, snowMaterial }: IceMonument3DProps) {
-  const monumentZ = 67.2;
-  const monumentX = getMainPisteX(63) - 1.1;
+  const monumentZ = 67.4;
+  const monumentX = getMainPisteX(63) - 2.35;
   const baseGroundY = getMountainHeight(monumentX, monumentZ);
 
   const letterGeometries = useMemo(() => {
@@ -130,8 +130,8 @@ export function IceMonument3D({ iceMaterial, snowMaterial }: IceMonument3DProps)
   return (
     <group
       position={[monumentX, baseGroundY - 0.15, monumentZ]}
-      rotation={[0, -0.22, 0]}
-      scale={1.42}
+      rotation={[0, Math.PI - 0.22, 0]}
+      scale={1.85}
     >
       {/* Sculpted Snow Drift Plinth anchoring the 3D Ice Letters into the summit ridge */}
       <mesh position={[-0.35, 0.15, 0]} scale={[4.8, 0.48, 1.25]} material={snowMaterial} receiveShadow>

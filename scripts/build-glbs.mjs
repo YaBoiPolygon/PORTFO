@@ -52,19 +52,23 @@ function exportGlb(root, filename) {
   });
 }
 
-/**
- * Builds a rockered twin-tip custom snowboard geometry (length 1.62m along X, width 0.31m along Z)
- * with smooth upturned Bezier nose & tail and stainless steel edge wrap.
- */
-function createRockeredBoardGeometry(length = 1.62, width = 0.305, thickness = 0.018) {
+function rockerLiftAtX(vx, contactX) {
+  const ax = Math.abs(vx);
+  if (ax > contactX - 0.04) {
+    const tipU = Math.min(1, (ax - (contactX - 0.04)) / 0.25);
+    return tipU * tipU * 0.075;
+  }
+  const camU = 1 - Math.pow(ax / contactX, 2);
+  return camU * 0.007;
+}
+
+function createRockeredBoardGeometry(length = 1.64, width = 0.31, thickness = 0.018) {
   const halfL = length * 0.5;
   const halfW = width * 0.5;
-  const shape = new THREE.Shape();
-
-  // Twin-tip sidecut waist (narrower 0.265m waist at x=0 flaring to 0.305m at contact points)
   const waist = halfW * 0.87;
   const contactX = halfL - 0.21;
 
+  const shape = new THREE.Shape();
   shape.moveTo(-contactX, -halfW);
   shape.quadraticCurveTo(0, -waist, contactX, -halfW);
   shape.bezierCurveTo(halfL + 0.03, -halfW * 0.9, halfL + 0.03, halfW * 0.9, contactX, halfW);
@@ -79,52 +83,62 @@ function createRockeredBoardGeometry(length = 1.62, width = 0.305, thickness = 0
     bevelSegments: 3,
     curveSegments: 20,
   });
-
-  // Rotate flat into XZ plane (extrusion along +Y)
   geo.rotateX(-Math.PI / 2);
 
-  // Deform vertices for realistic camber underfoot + smooth upturned tip/tail rocker!
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const vx = pos.getX(i);
     const vy = pos.getY(i);
-    const ax = Math.abs(vx);
-    let lift = 0;
-    if (ax > contactX - 0.04) {
-      const tipU = Math.min(1, (ax - (contactX - 0.04)) / 0.25);
-      lift = tipU * tipU * 0.075;
-    } else {
-      // Subtle positive camber arch between bindings
-      const camU = 1 - Math.pow(ax / contactX, 2);
-      lift = camU * 0.007;
-    }
-    pos.setY(i, vy + lift);
+    pos.setY(i, vy + rockerLiftAtX(vx, contactX));
   }
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
- * Builds one detailed Snowboard Binding + Contoured Snowboard Boot locked inside it!
+ * Contoured Planar-UV Underside Base Surface so "PORTFOLIO" maps crisply across the bottom of the board!
  */
+function createBoardUndersideGraphicGeometry(length = 1.54, width = 0.28) {
+  const contactX = 1.64 * 0.5 - 0.21;
+  const geo = new THREE.PlaneGeometry(length, width, 28, 4);
+  // Rotate +PI/2 around X so normal faces -Y (downward underside of board!)
+  geo.rotateX(Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vz = pos.getZ(i);
+    // Taper width subtly along waist/tips to stay inside steel edge
+    const ax = Math.abs(vx) / (length * 0.5);
+    const taper = ax > 0.78 ? Math.cos(((ax - 0.78) / 0.22) * Math.PI * 0.36) : 0.89 + ax * 0.1;
+    pos.setZ(i, vz * taper);
+    pos.setY(i, rockerLiftAtX(vx, contactX) - 0.0045);
+
+    // Flip U/V so when toe-edge (+Z) rolls UP toward rider's grab hand, "PORTFOLIO" reads upright left-to-right!
+    const uCoord = 1.0 - (vx / length + 0.5);
+    const vCoord = vz / width + 0.5;
+    uv.setXY(i, uCoord, vCoord);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildBindingAndBoot(namePrefix, stanceAngleRad, mats) {
   const group = new THREE.Group();
   group.name = namePrefix;
   group.rotation.y = stanceAngleRad;
 
-  // Baseplate + Mounting Disc
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.016, 18), mats.bindingMat);
   disc.position.y = 0.01;
   const baseplate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.27), mats.bindingMat);
   baseplate.position.set(0, 0.014, 0.01);
 
-  // Left & Right Sidewall Heel-Cup Rails
   const railL = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.065, 0.23), mats.bindingMat);
   railL.position.set(-0.078, 0.045, -0.01);
   const railR = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.065, 0.23), mats.bindingMat);
   railR.position.set(0.078, 0.045, -0.01);
 
-  // Ergonomic Curved Highback (angled forward +13 deg behind calf)
   const highback = new THREE.Mesh(
     new THREE.CylinderGeometry(0.078, 0.084, 0.23, 16, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
     mats.bindingMat
@@ -133,7 +147,6 @@ function buildBindingAndBoot(namePrefix, stanceAngleRad, mats) {
   highback.rotation.x = 0.21;
   highback.position.set(0, 0.145, -0.045);
 
-  // Sculpted Contoured Snowboard Boot (sole + rounded toe box + upper ankle cuff)
   const bootGroup = new THREE.Group();
   bootGroup.name = `${namePrefix}_Boot`;
   const sole = new THREE.Mesh(new THREE.BoxGeometry(0.136, 0.032, 0.275), mats.soleMat);
@@ -147,7 +160,6 @@ function buildBindingAndBoot(namePrefix, stanceAngleRad, mats) {
   ankleCuff.rotation.x = 0.12;
   ankleCuff.position.set(0, 0.165, -0.022);
 
-  // Padded Ankle Strap + Toe Cap Strap + Metallic Buckles wrapping tightly over the boot!
   const ankleStrap = new THREE.Mesh(
     new THREE.TorusGeometry(0.076, 0.018, 10, 20, Math.PI * 1.05),
     mats.strapMat
@@ -165,7 +177,6 @@ function buildBindingAndBoot(namePrefix, stanceAngleRad, mats) {
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.036), mats.steelMat);
   buckle.position.set(0.076, 0.125, 0.015);
 
-  // Ankle IK Target Socket at top center of boot cuff!
   const ankleTarget = new THREE.Object3D();
   ankleTarget.name = `${namePrefix}_AnkleSocket`;
   ankleTarget.position.set(0, 0.22, -0.03);
@@ -175,110 +186,108 @@ function buildBindingAndBoot(namePrefix, stanceAngleRad, mats) {
   return group;
 }
 
-/**
- * Builds the Full Articulated High-Segment Snowboarder Rig:
- * - BoardRoot -> SnowboardDeck + BindingL (+15 deg) + BindingR (-12 deg)
- * - Pelvis -> Spine -> Chest -> Neck -> Head + Panoramic Iridescent Ski Goggles
- * - Full 2-segment Arms (Shoulder -> UpperArm -> Elbow -> Forearm -> Sculpted Mitten)
- * - Full 2-segment IK Legs (UpperLegL, LowerLegL, UpperLegR, LowerLegR) with seamless spherical joints!
- */
 function buildSnowboarderModel() {
   const root = new THREE.Group();
   root.name = 'SnowboarderRoot';
 
   const mats = {
-    obsidianMat: new THREE.MeshPhysicalMaterial({
-      color: '#10141c',
-      roughness: 0.2,
-      metalness: 0.28,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.16,
+    // Matte-velvet charcoal stickman tag (replaced at runtime with normal-mapped matte neoprene!)
+    stickmanMat: new THREE.MeshStandardMaterial({
+      name: 'PBR_MATTE_STICKMAN',
+      color: '#181b22',
+      roughness: 0.78,
+      metalness: 0.02,
     }),
-    boardTopMat: new THREE.MeshPhysicalMaterial({
-      color: '#0c111b',
-      roughness: 0.14,
-      metalness: 0.55,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
+    boardTopMat: new THREE.MeshStandardMaterial({
+      color: '#111622',
+      roughness: 0.32,
+      metalness: 0.25,
+    }),
+    boardBaseMat: new THREE.MeshStandardMaterial({
+      name: 'PBR_BOARD_PORTFOLIO_BASE',
+      color: '#ffffff',
+      roughness: 0.25,
+      metalness: 0.15,
     }),
     boardAccentMat: new THREE.MeshStandardMaterial({
       color: '#38bdf8',
-      roughness: 0.22,
-      metalness: 0.75,
+      roughness: 0.3,
+      metalness: 0.5,
     }),
     steelMat: new THREE.MeshStandardMaterial({
       color: '#cbd5e1',
-      roughness: 0.18,
-      metalness: 0.94,
+      roughness: 0.22,
+      metalness: 0.88,
     }),
     bindingMat: new THREE.MeshStandardMaterial({
-      color: '#181e29',
-      roughness: 0.34,
-      metalness: 0.45,
+      color: '#1a202c',
+      roughness: 0.52,
+      metalness: 0.22,
     }),
     strapMat: new THREE.MeshStandardMaterial({
       color: '#0f172a',
-      roughness: 0.48,
-      metalness: 0.2,
+      roughness: 0.62,
+      metalness: 0.1,
     }),
     bootMat: new THREE.MeshStandardMaterial({
-      color: '#171d28',
-      roughness: 0.52,
-      metalness: 0.12,
+      color: '#1e2430',
+      roughness: 0.68,
+      metalness: 0.06,
     }),
     soleMat: new THREE.MeshStandardMaterial({
-      color: '#090c12',
-      roughness: 0.85,
+      color: '#0a0d14',
+      roughness: 0.9,
     }),
     goggleFrameMat: new THREE.MeshStandardMaterial({
-      color: '#0b0f17',
-      roughness: 0.4,
-      metalness: 0.3,
+      color: '#0c1017',
+      roughness: 0.58,
+      metalness: 0.12,
     }),
     goggleLensMat: new THREE.MeshPhysicalMaterial({
       color: '#38bdf8',
       emissive: '#0369a1',
-      emissiveIntensity: 0.28,
-      roughness: 0.05,
-      metalness: 0.95,
+      emissiveIntensity: 0.24,
+      roughness: 0.06,
+      metalness: 0.92,
       clearcoat: 1.0,
     }),
   };
 
-  // 1. BoardRoot (sits flush on snow at y=0)
   const boardRoot = new THREE.Group();
   boardRoot.name = 'BoardRoot';
 
-  const deckMesh = new THREE.Mesh(createRockeredBoardGeometry(1.62, 0.305, 0.018), mats.boardTopMat);
+  const deckMesh = new THREE.Mesh(createRockeredBoardGeometry(1.64, 0.31, 0.018), mats.boardTopMat);
   deckMesh.name = 'SnowboardDeck';
   deckMesh.castShadow = true;
 
-  // Subtle metallic centerline inlay stripe
-  const inlay = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.004, 0.045), mats.boardAccentMat);
+  const baseGraphicMesh = new THREE.Mesh(
+    createBoardUndersideGraphicGeometry(1.54, 0.28),
+    mats.boardBaseMat
+  );
+  baseGraphicMesh.name = 'SnowboardBaseGraphic';
+
+  const inlay = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.004, 0.042), mats.boardAccentMat);
   inlay.position.set(0, 0.024, 0);
 
-  // Left (Front +X or -X: rider faces +Z torso front / +X nose! Let's make +X nose = regular stance facing +Z toe edge!)
-  // Wait: if board length is along X (+X = nose, -X = tail), then toe-side edge is +Z and heel-side edge is -Z!
-  const bindingFront = buildBindingAndBoot('BindingFront', 0.26, mats); // +15 deg front foot at x = +0.27
+  const bindingFront = buildBindingAndBoot('BindingFront', 0.26, mats);
   bindingFront.position.set(0.27, 0.018, 0);
 
-  const bindingRear = buildBindingAndBoot('BindingRear', -0.21, mats); // -12 deg rear foot at x = -0.27
+  const bindingRear = buildBindingAndBoot('BindingRear', -0.21, mats);
   bindingRear.position.set(-0.27, 0.018, 0);
 
-  boardRoot.add(deckMesh, inlay, bindingFront, bindingRear);
+  boardRoot.add(deckMesh, baseGraphicMesh, inlay, bindingFront, bindingRear);
   root.add(boardRoot);
 
-  // 2. Pelvis & Upper Body Hierarchy
+  // Pelvis & Smooth Matte Torso
   const pelvis = new THREE.Group();
   pelvis.name = 'Pelvis';
   pelvis.position.set(0, 0.78, 0);
 
-  const pelvisMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.12, 10, 20), mats.obsidianMat);
+  const pelvisMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.148, 0.12, 10, 20), mats.stickmanMat);
   pelvisMesh.rotation.z = Math.PI / 2;
   pelvisMesh.castShadow = true;
   pelvis.add(pelvisMesh);
 
-  // Hip sockets for 2-Bone Leg IK
   const hipFront = new THREE.Object3D();
   hipFront.name = 'HipFront';
   hipFront.position.set(0.13, -0.02, 0.01);
@@ -287,53 +296,50 @@ function buildSnowboarderModel() {
   hipRear.position.set(-0.13, -0.02, 0.01);
   pelvis.add(hipFront, hipRear);
 
-  // Spine -> Chest
   const spine = new THREE.Group();
   spine.name = 'Spine';
   spine.position.set(0, 0.09, 0);
 
-  const abdomen = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.22, 10, 20), mats.obsidianMat);
+  const abdomen = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.24, 10, 20), mats.stickmanMat);
   abdomen.position.set(0, 0.14, 0);
   abdomen.castShadow = true;
   spine.add(abdomen);
 
   const chest = new THREE.Group();
   chest.name = 'Chest';
-  chest.position.set(0, 0.28, 0);
+  chest.position.set(0, 0.27, 0);
 
-  const chestMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.168, 0.24, 12, 24), mats.obsidianMat);
+  const chestMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.168, 0.25, 12, 24), mats.stickmanMat);
   chestMesh.position.set(0, 0.15, 0);
   chestMesh.castShadow = true;
   chest.add(chestMesh);
 
-  // Neck & Head + Wrap-Around Curved Panoramic Ski Goggles!
   const headPivot = new THREE.Group();
   headPivot.name = 'HeadPivot';
   headPivot.position.set(0, 0.36, 0);
 
-  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.12, 16), mats.obsidianMat);
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.086, 0.13, 16), mats.stickmanMat);
   neckMesh.position.set(0, 0.04, 0);
 
-  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.245, 32, 32), mats.obsidianMat);
+  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.245, 32, 32), mats.stickmanMat);
   headSphere.name = 'Head';
   headSphere.position.set(0, 0.25, 0);
   headSphere.castShadow = true;
 
-  // Curved Panoramic Goggles hugging front (+Z) of HeadSphere!
   const goggleStrap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.249, 0.249, 0.072, 32, 1, true),
+    new THREE.CylinderGeometry(0.249, 0.249, 0.07, 32, 1, true),
     mats.goggleFrameMat
   );
   goggleStrap.position.set(0, 0.26, 0);
 
   const goggleFrame = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.258, 0.258, 0.128, 28, 1, false, -Math.PI * 0.32, Math.PI * 0.64),
+    new THREE.CylinderGeometry(0.257, 0.257, 0.126, 28, 1, false, -Math.PI * 0.32, Math.PI * 0.64),
     mats.goggleFrameMat
   );
   goggleFrame.position.set(0, 0.26, 0.008);
 
   const goggleLens = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.263, 0.263, 0.106, 28, 1, false, -Math.PI * 0.29, Math.PI * 0.58),
+    new THREE.CylinderGeometry(0.262, 0.262, 0.104, 28, 1, false, -Math.PI * 0.29, Math.PI * 0.58),
     mats.goggleLensMat
   );
   goggleLens.name = 'SkiGoggles';
@@ -342,30 +348,26 @@ function buildSnowboarderModel() {
   headPivot.add(neckMesh, headSphere, goggleStrap, goggleFrame, goggleLens);
   chest.add(headPivot);
 
-  // Helper for Two-Segment Articulated Arm (Shoulder -> UpperArm -> Elbow -> Forearm -> Sculpted Mitten)
   function buildArm(sideName, dirX) {
     const shoulder = new THREE.Group();
     shoulder.name = `Shoulder${sideName}`;
-    shoulder.position.set(dirX * 0.21, 0.27, 0);
+    shoulder.position.set(dirX * 0.205, 0.27, 0);
 
-    const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 16), mats.obsidianMat);
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.25, 8, 16), mats.obsidianMat);
-    upperArm.position.set(0, -0.15, 0);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.26, 10, 18), mats.stickmanMat);
+    upperArm.position.set(0, -0.14, 0);
     upperArm.castShadow = true;
 
     const elbow = new THREE.Group();
     elbow.name = `Elbow${sideName}`;
-    elbow.position.set(0, -0.29, 0);
+    elbow.position.set(0, -0.28, 0);
 
-    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.064, 16, 16), mats.obsidianMat);
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.23, 8, 16), mats.obsidianMat);
-    forearm.position.set(0, -0.14, 0);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.060, 0.24, 10, 18), mats.stickmanMat);
+    forearm.position.set(0, -0.13, 0);
     forearm.castShadow = true;
 
-    // Sculpted Winter Mitten + Thumb
     const mitten = new THREE.Group();
     mitten.name = `Hand${sideName}`;
-    mitten.position.set(0, -0.28, 0);
+    mitten.position.set(0, -0.27, 0);
     const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.075, 8, 14), mats.bootMat);
     palm.scale.set(1.05, 1.0, 0.76);
     const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.045, 6, 10), mats.bootMat);
@@ -373,8 +375,8 @@ function buildSnowboarderModel() {
     thumb.rotation.z = dirX * 0.55;
     mitten.add(palm, thumb);
 
-    elbow.add(elbowBall, forearm, mitten);
-    shoulder.add(shoulderBall, upperArm, elbow);
+    elbow.add(forearm, mitten);
+    shoulder.add(upperArm, elbow);
     return shoulder;
   }
 
@@ -383,224 +385,304 @@ function buildSnowboarderModel() {
   pelvis.add(spine);
   root.add(pelvis);
 
-  // 3. Two-Bone IK Leg Segments (positioned dynamically in world/root space each frame by IK solver!)
-  function buildLegSegment(name, radiusTop, radiusBot, len) {
+  function buildLegSegment(name, radius, len, withSeatedBoot = false) {
     const seg = new THREE.Group();
     seg.name = name;
-    // Pivot at origin (0,0,0), extending along +Z of segment so lookAt() aims bone directly at target!
-    const jointSphere = new THREE.Mesh(new THREE.SphereGeometry(radiusTop * 1.02, 16, 16), mats.obsidianMat);
     const limb = new THREE.Mesh(
-      new THREE.CylinderGeometry(radiusBot, radiusTop, len, 18),
-      mats.obsidianMat
+      new THREE.CapsuleGeometry(radius, Math.max(0.05, len - radius * 1.05), 10, 20),
+      mats.stickmanMat
     );
     limb.rotation.x = Math.PI / 2;
     limb.position.z = len * 0.5;
     limb.castShadow = true;
-    seg.add(jointSphere, limb);
+    seg.add(limb);
+
+    if (withSeatedBoot) {
+      const sBoot = new THREE.Group();
+      sBoot.name = `${name}_SeatedBoot`;
+      sBoot.position.set(0, 0, len);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.25, 0.035), mats.soleMat);
+      sole.position.set(0, 0.04, 0.02);
+      const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.12, 8, 14), mats.bootMat);
+      foot.position.set(0, 0.045, -0.02);
+      sBoot.add(sole, foot);
+      sBoot.visible = false;
+      seg.add(sBoot);
+    }
     return seg;
   }
 
-  // Thigh = 0.40m, Shin = 0.39m
   root.add(
-    buildLegSegment('ThighFront', 0.088, 0.074, 0.40),
-    buildLegSegment('ShinFront', 0.074, 0.062, 0.39),
-    buildLegSegment('ThighRear', 0.088, 0.074, 0.40),
-    buildLegSegment('ShinRear', 0.074, 0.062, 0.39)
+    buildLegSegment('ThighFront', 0.082, 0.40, false),
+    buildLegSegment('ShinFront', 0.070, 0.39, true),
+    buildLegSegment('ThighRear', 0.082, 0.40, false),
+    buildLegSegment('ShinRear', 0.070, 0.39, true)
   );
 
   return root;
 }
 
 /**
- * Builds the 2-Story Cliffside Built-In Alpine Timber & Stone Lodge
- * matching uploaded reference map:
- * - Centered at local origin (placed at world X=+5.5, Y=0, Z=-18.0)
- * - Ground floor stone masonry (Y=5.0..8.6)
- * - Upper story lounge (Y=8.6..13.2) with cantilevered wooden balcony facing -X (X=-4.15),
- *   glowing multi-pane windows & wide open central casement window at X=-4.05 (world X=+1.45, Z=-18.0)
- * - Cozy tables, seated stickmen, fireplace, workshop desk, steaming COR cocoa cup, and 16:9 gallery frame!
+ * 360-Viewable Authentic Alpine Log & Stone Ski Hut:
+ * - Unmistakable pitched gable timber-and-snow roof with overhanging eaves, crystal icicles, and stone chimney!
+ * - Interlocking rounded log-cabin corner timbers & warm glowing windows on ALL 4 exterior walls so a full 360° drone orbit
+ *   around the top of the building immediately reads as a cozy luxury alpine ski hut!
+ * - Open central French-casement fly-through window on West cliffside balcony wall (x = -4.05, y = 10.4, z = 0)
+ * - Rich interior with fireplace, workshop boards, seated stickmen, steaming coffee/cocoa cup, and 16:9 gallery frame!
  */
 function buildCliffsideChaletModel() {
   const root = new THREE.Group();
   root.name = 'CliffsideChaletRoot';
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#68625c', roughness: 0.88 });
-  const darkTimber = new THREE.MeshStandardMaterial({ color: '#432714', roughness: 0.78 });
-  const warmTimber = new THREE.MeshStandardMaterial({ color: '#784726', roughness: 0.65 });
-  const oakFloor = new THREE.MeshStandardMaterial({ color: '#6b3e20', roughness: 0.52 });
+  const stoneMat = new THREE.MeshStandardMaterial({ name: 'PBR_STONE', color: '#78716c', roughness: 0.88 });
+  const darkTimber = new THREE.MeshStandardMaterial({ name: 'PBR_DARK_TIMBER', color: '#4a2c18', roughness: 0.78 });
+  const warmTimber = new THREE.MeshStandardMaterial({ name: 'PBR_WARM_TIMBER', color: '#854d27', roughness: 0.65 });
+  const oakFloor = new THREE.MeshStandardMaterial({ name: 'PBR_OAK_FLOOR', color: '#784726', roughness: 0.55 });
+  const snowRoofMat = new THREE.MeshStandardMaterial({ name: 'PBR_SNOW', color: '#f1f5f9', roughness: 0.68 });
+  const icicleMat = new THREE.MeshPhysicalMaterial({
+    color: '#e0f2fe',
+    roughness: 0.1,
+    transmission: 0.7,
+    ior: 1.31,
+  });
   const warmGlassGlow = new THREE.MeshStandardMaterial({
     color: '#fef08a',
     emissive: '#f59e0b',
-    emissiveIntensity: 1.15,
-    roughness: 0.2,
-    transparent: true,
-    opacity: 0.75,
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
   });
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.35, metalness: 0.8 });
-  const ceramicMat = new THREE.MeshPhysicalMaterial({ color: '#fffbeb', roughness: 0.14, clearcoat: 0.85 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.38, metalness: 0.75 });
+  const ceramicMat = new THREE.MeshPhysicalMaterial({ color: '#fffbeb', roughness: 0.16, clearcoat: 0.75 });
   const cocoaMat = new THREE.MeshStandardMaterial({ color: '#3b1909', roughness: 0.28 });
-  const stickMat = new THREE.MeshPhysicalMaterial({
-    color: '#11161f',
-    roughness: 0.22,
-    metalness: 0.28,
-    clearcoat: 0.65,
+  const stickMat = new THREE.MeshStandardMaterial({
+    name: 'PBR_MATTE_STICKMAN',
+    color: '#181b22',
+    roughness: 0.78,
+    metalness: 0.02,
   });
-  const goggleMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    roughness: 0.08,
-    metalness: 0.92,
-  });
+  const goggleMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.06, metalness: 0.92 });
   const brassMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.28, metalness: 0.85 });
 
-  // Local coords relative to (5.5, 0, -18.0):
-  // West cliffside facade at local x = -4.05 (world X = +1.45)
-  // East back picture wall at local x = +3.05 (world X = +8.55)
-  // North hearth wall at local z = +5.4 (world Z = -12.6)
-  // South workshop wall at local z = -5.4 (world Z = -23.4)
-
-  // 1. Lower Story Stone Masonry Cliff Base (Y = 4.8 .. 8.6)
-  const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.8, 11.2), stoneMat);
+  // 1. Stone Masonry Ground Story (Y = 4.8 .. 8.6)
+  const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(7.3, 3.8, 11.3), stoneMat);
   stoneBase.name = 'StoneMasonryBase';
-  stoneBase.position.set(-0.45, 6.7, 0);
-  stoneBase.castShadow = true;
-  stoneBase.receiveShadow = true;
+  stoneBase.position.set(-0.4, 6.7, 0);
   root.add(stoneBase);
 
-  // Lower Story Glowing Entry Windows + Stacked Firewood Alcove facing -X
-  for (const wz of [-2.8, 2.8]) {
-    const lowWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 1.8), warmGlassGlow);
-    lowWin.position.set(-4.08, 6.8, wz);
+  for (const wz of [-2.9, 2.9]) {
+    const lowWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.45, 1.75), warmGlassGlow);
+    lowWin.position.set(-4.08, 6.85, wz);
     root.add(lowWin);
   }
+
+  // Stacked firewood under balcony overhang
   for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 5; col++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), warmTimber);
+    for (let col = 0; col < 6; col++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.75, 8), warmTimber);
       log.rotation.z = Math.PI / 2;
-      log.position.set(-4.2, 5.25 + row * 0.23, -0.5 + col * 0.26);
+      log.position.set(-4.22, 5.2 + row * 0.22, -0.65 + col * 0.25);
       root.add(log);
     }
   }
 
-  // 2. Cantilevered 2nd-Story Wooden Balcony Deck (local x = -5.85 .. -4.05, y = 8.6)
-  const balconyDeck = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.22, 11.8), darkTimber);
-  balconyDeck.name = 'WoodenBalcony';
+  // 2. Wrap-Around Wooden Balcony Deck (West & South cliff views!)
+  const balconyDeck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 12.0), darkTimber);
   balconyDeck.position.set(-4.95, 8.55, 0);
-  balconyDeck.castShadow = true;
   root.add(balconyDeck);
 
-  // Balcony Timber Railing & Posts (with clear sightline above rail Y=9.55 into open window!)
-  const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 11.8), warmTimber);
-  railTop.position.set(-5.85, 9.52, 0);
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 12.0), warmTimber);
+  railTop.position.set(-5.9, 9.52, 0);
   root.add(railTop);
-  for (let pz = -5.6; pz <= 5.6; pz += 1.4) {
+  for (let pz = -5.7; pz <= 5.7; pz += 1.42) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), darkTimber);
-    post.position.set(-5.85, 9.05, pz);
+    post.position.set(-5.9, 9.05, pz);
     root.add(post);
   }
 
-  // 3. Upper Lounge Oak Floor, Walls & Pitched Ceiling Under Mountain Snow Roof (Y = 8.6 .. 13.3)
+  // 3. Upper Log Cabin Walls & Rounded Interlocking Corner Logs (Y = 8.6 .. 13.0)
   const loungeFloor = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.24, 11.2), oakFloor);
   loungeFloor.name = 'LoungeOakFloor';
   loungeFloor.position.set(-0.4, 8.56, 0);
-  loungeFloor.receiveShadow = true;
   root.add(loungeFloor);
 
-  const eastBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.8, 11.2), warmTimber);
-  eastBackWall.name = 'EastPictureWall';
-  eastBackWall.position.set(3.15, 11.0, 0);
-  root.add(eastBackWall);
+  const eastBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.5, 11.2), warmTimber);
+  eastBackWall.position.set(3.15, 10.85, 0);
+  const northWall = new THREE.Mesh(new THREE.BoxGeometry(7.4, 4.5, 0.38), darkTimber);
+  northWall.position.set(-0.4, 10.85, 5.45);
+  const southWall = new THREE.Mesh(new THREE.BoxGeometry(7.4, 4.5, 0.38), darkTimber);
+  southWall.position.set(-0.4, 10.85, -5.45);
+  root.add(eastBackWall, northWall, southWall);
 
-  const northWall = new THREE.Mesh(new THREE.BoxGeometry(7.4, 4.8, 0.38), darkTimber);
-  northWall.position.set(-0.4, 11.0, 5.45);
-  const southWall = new THREE.Mesh(new THREE.BoxGeometry(7.4, 4.8, 0.38), darkTimber);
-  southWall.position.set(-0.4, 11.0, -5.45);
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.3, 11.6), darkTimber);
-  ceiling.position.set(-0.4, 13.35, 0);
-  root.add(northWall, southWall, ceiling);
+  // Exterior Glowing Windows on North, South & East sides so 360° orbit clearly reads as a warm inhabited ski hut!
+  for (const sideSign of [-1, 1]) {
+    const gableWin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.65, 0.16), warmGlassGlow);
+    gableWin.position.set(-0.4, 10.65, sideSign * 5.62);
+    const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.7, 0.22), darkTimber);
+    mullionV.position.set(-0.4, 10.65, sideSign * 5.64);
+    root.add(gableWin, mullionV);
+  }
+  for (const ez of [-3.1, 3.1]) {
+    const eastWin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.5, 1.65), warmGlassGlow);
+    eastWin.position.set(3.34, 10.65, ez);
+    root.add(eastWin);
+  }
 
-  // Heavy Exposed Timber Roof Eave Overhang Facing Cliffside (-X)
-  const eaveOverhang = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.26, 12.6), darkTimber);
-  eaveOverhang.position.set(-5.1, 13.05, 0);
-  eaveOverhang.rotation.z = 0.22;
-  root.add(eaveOverhang);
+  // Authentic Stacked Cylindrical Log Courses projecting at all 4 cabin corners!
+  for (let ly = 8.85; ly <= 12.85; ly += 0.44) {
+    for (const cz of [-5.5, 5.5]) {
+      const logX = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 8.1, 10), warmTimber);
+      logX.rotation.z = Math.PI / 2;
+      logX.position.set(-0.4, ly, cz);
+      root.add(logX);
+    }
+  }
 
-  // West Cliffside Facade (x = -4.05) WITH WIDE OPEN CENTRAL FRENCH CASEMENT FLY-THROUGH WINDOW (z = -1.65..+1.65, y = 9.0..12.1)
-  const westWallNorth = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.7, 3.85), warmTimber);
-  westWallNorth.position.set(-4.05, 11.0, 3.575);
-  const westWallSouth = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.7, 3.85), warmTimber);
-  westWallSouth.position.set(-4.05, 11.0, -3.575);
-  const westSill = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 3.35), darkTimber);
+  // West Cliffside Facade (x = -4.05) WITH WIDE OPEN CENTRAL FRENCH-CASEMENT WINDOW (z = -1.65..+1.65, y = 9.0..12.1)
+  const westWallNorth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 4.5, 3.85), warmTimber);
+  westWallNorth.position.set(-4.05, 10.85, 3.575);
+  const westWallSouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 4.5, 3.85), warmTimber);
+  westWallSouth.position.set(-4.05, 10.85, -3.575);
+  const westSill = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 3.35), darkTimber);
   westSill.position.set(-4.05, 8.88, 0);
-  const westHeader = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.25, 3.35), warmTimber);
-  westHeader.position.set(-4.05, 12.72, 0);
+  const westHeader = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.05, 3.35), warmTimber);
+  westHeader.position.set(-4.05, 12.6, 0);
   root.add(westWallNorth, westWallSouth, westSill, westHeader);
 
-  // Side Warm Glowing Multi-Pane Windows on West Facade (flanking the open central fly-through window!)
-  for (const sideZ of [-3.4, 3.4]) {
-    const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 2.1), warmGlassGlow);
-    sidePane.position.set(-4.05, 10.55, sideZ);
+  for (const sideZ of [-3.45, 3.45]) {
+    const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.1, 2.05), warmGlassGlow);
+    sidePane.position.set(-4.05, 10.5, sideZ);
     root.add(sidePane);
   }
 
-  // Open Inward-Swung French Casement Window Sashes framing the fly-through opening cleanly!
   for (const dir of [-1, 1]) {
     const sash = new THREE.Group();
-    sash.position.set(-3.92, 10.6, dir * 1.62);
-    sash.rotation.y = dir * 0.65; // swung open invitingly into the cabin!
-    const frameBar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.9, 0.08), darkTimber);
-    frameBar.position.x = 0.48;
+    sash.position.set(-3.92, 10.55, dir * 1.62);
+    sash.rotation.y = dir * 0.68;
+    const frameBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.85, 0.08), darkTimber);
+    frameBar.position.x = 0.46;
     sash.add(frameBar);
     root.add(sash);
   }
 
-  // Exposed Interior Scissor Timber Rafter Beams + Hanging Edison Lamps
+  // 4. DISTINCT PITCHED A-FRAME GABLE TIMBER ROOF + THICK SCULPTED SNOW BLANKET + ICICLES!
+  // Ridge runs North-South along Z (-6.4..+6.4) at local X = -0.4, apex Y = 15.35m!
+  const roofPitchAngle = 0.48;
+  const slopeWidth = 5.4;
+
+  // Gable Triangular Wall Tympanums (North & South)
+  for (const gz of [-5.42, 5.42]) {
+    const triShape = new THREE.Shape();
+    triShape.moveTo(-4.2, 13.0);
+    triShape.lineTo(3.4, 13.0);
+    triShape.lineTo(-0.4, 15.15);
+    triShape.closePath();
+    const triGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.32, bevelEnabled: false });
+    triGeo.translate(0, 0, gz - 0.16);
+    root.add(new THREE.Mesh(triGeo, darkTimber));
+  }
+
+  // West (-X) & East (+X) Pitched Timber Roof Decks + Thick Pillowed Snow Slabs!
+  const roofWestTimber = new THREE.Mesh(new THREE.BoxGeometry(slopeWidth, 0.24, 13.2), darkTimber);
+  roofWestTimber.position.set(-2.65, 13.95, 0);
+  roofWestTimber.rotation.z = roofPitchAngle;
+
+  const roofEastTimber = new THREE.Mesh(new THREE.BoxGeometry(slopeWidth, 0.24, 13.2), darkTimber);
+  roofEastTimber.position.set(1.85, 13.95, 0);
+  roofEastTimber.rotation.z = -roofPitchAngle;
+
+  const roofWestSnow = new THREE.Mesh(new THREE.BoxGeometry(slopeWidth + 0.25, 0.36, 13.45), snowRoofMat);
+  roofWestSnow.position.set(-2.65, 14.24, 0);
+  roofWestSnow.rotation.z = roofPitchAngle;
+
+  const roofEastSnow = new THREE.Mesh(new THREE.BoxGeometry(slopeWidth + 0.25, 0.36, 13.45), snowRoofMat);
+  roofEastSnow.position.set(1.85, 14.24, 0);
+  roofEastSnow.rotation.z = -roofPitchAngle;
+
+  const ridgeSnowCap = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 13.4, 12), snowRoofMat);
+  ridgeSnowCap.rotation.x = Math.PI / 2;
+  ridgeSnowCap.position.set(-0.4, 15.36, 0);
+
+  root.add(roofWestTimber, roofEastTimber, roofWestSnow, roofEastSnow, ridgeSnowCap);
+
+  // Glistening Icicles hanging along West Balcony Roof Eave!
+  for (let iz = -6.0; iz <= 6.0; iz += 0.65) {
+    const icicleLen = 0.32 + (Math.abs(Math.sin(iz * 3.7)) * 0.38);
+    const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.045, icicleLen, 6), icicleMat);
+    icicle.rotation.x = Math.PI;
+    icicle.position.set(-4.98, 12.72 - icicleLen * 0.5, iz);
+    root.add(icicle);
+  }
+
+  // Stone Chimney rising proudly out of North-East roof pitch!
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.35, 3.8, 1.35), stoneMat);
+  chimney.name = 'RoofStoneChimney';
+  chimney.position.set(1.55, 15.4, 3.8);
+  const chimneySnowTrim = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.16, 1.55), snowRoofMat);
+  chimneySnowTrim.position.set(1.55, 17.32, 3.8);
+  root.add(chimney, chimneySnowTrim);
+
+  // Exposed Interior Scissor Rafter Beams + Hanging Edison Lamps
   for (const bx of [-2.4, -0.4, 1.6]) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 10.8), darkTimber);
-    beam.position.set(bx, 12.85, 0);
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 6), ironMat);
-    cord.position.set(bx, 12.4, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 10.8), darkTimber);
+    beam.position.set(bx, 12.75, 0);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6), ironMat);
+    cord.position.set(bx, 12.3, 0);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), warmGlassGlow);
-    bulb.position.set(bx, 11.92, 0);
+    bulb.position.set(bx, 11.85, 0);
     root.add(beam, cord, bulb);
   }
 
-  // Exterior Stone Chimney rising up through the mountain's ski-over snow roof!
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.45, 4.5, 1.45), stoneMat);
-  chimney.name = 'RoofStoneChimney';
-  chimney.position.set(2.4, 14.8, 3.2);
-  root.add(chimney);
-
-  // 4. Interior North Stone Hearth Fireplace (local x = -0.3, y = 8.6, z = 4.65)
+  // 5. Interior Angled Stone Hearth Fireplace (angled +0.42 rad facing directly toward open window & center coffee table!)
   const hearth = new THREE.Group();
   hearth.name = 'InteriorFireplace';
-  hearth.position.set(-0.3, 8.68, 4.65);
-  const chimneyBreast = new THREE.Mesh(new THREE.BoxGeometry(2.8, 4.6, 1.3), stoneMat);
-  chimneyBreast.position.y = 2.3;
-  const firebox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 0.85), ironMat);
-  firebox.position.set(0, 0.72, -0.3);
-  const mantle = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.18, 1.55), darkTimber);
-  mantle.position.set(0, 1.65, -0.1);
+  hearth.position.set(1.25, 8.68, 3.85);
+  hearth.rotation.y = 0.42;
+  const chimneyBreast = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4.4, 1.25), stoneMat);
+  chimneyBreast.position.y = 2.2;
+  const firebox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.15, 0.82), ironMat);
+  firebox.position.set(0, 0.68, -0.28);
+  const mantle = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 1.45), darkTimber);
+  mantle.position.set(0, 1.55, -0.1);
   hearth.add(chimneyBreast, firebox, mantle);
   root.add(hearth);
 
-  // 5. Interior South Architect Drafting Desk & Racked Snowboards (z = -4.3)
+  // 6. Interior South Architect Drafting Desk + 3 Framed 3D Architectural Blueprint Boards on South Wall!
   const desk = new THREE.Group();
+  desk.name = 'WorkshopDraftingArea';
   desk.position.set(-0.4, 8.68, -4.35);
   const dTop = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 1.35), warmTimber);
   dTop.position.y = 0.98;
   dTop.rotation.x = 0.2;
+  const blueprintSheet = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 0.015, 0.95),
+    new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.45 })
+  );
+  blueprintSheet.position.set(0, 1.04, 0.02);
+  blueprintSheet.rotation.x = 0.2;
   const dLegL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 1.1), darkTimber);
   dLegL.position.set(-1.0, 0.47, 0);
   const dLegR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 1.1), darkTimber);
   dLegR.position.set(1.0, 0.47, 0);
-  desk.add(dTop, dLegL, dLegR);
+  desk.add(dTop, blueprintSheet, dLegL, dLegR);
+
+  for (const px of [-0.95, 0.0, 0.95]) {
+    const plaque = new THREE.Group();
+    plaque.position.set(px, 2.05, -0.88);
+    const pFrame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 0.06), darkTimber);
+    const pPaper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.84, 0.07),
+      new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#fde68a', emissiveIntensity: 0.18, roughness: 0.4 })
+    );
+    plaque.add(pFrame, pPaper);
+    desk.add(plaque);
+  }
   root.add(desk);
 
-  // 6. Cozy Restaurant Dining Tables, Seated Goggled Stickmen & Center Hero Cocoa Table!
+  // 7. Cozy Dining Tables, Matte Seated Stickmen & Center Hero Coffee/Cocoa Table!
   const tables = [
     { x: -1.6, z: 2.35, guests: [-0.7, 0.7], hero: false },
     { x: -1.5, z: -2.35, guests: [-0.7, 0.7], hero: false },
-    { x: -0.15, z: 0.0, guests: [], hero: true }, // Center table right in front of the framed wall photo!
+    { x: -0.15, z: 0.0, guests: [], hero: true },
   ];
 
   tables.forEach((tb, idx) => {
@@ -612,7 +694,6 @@ function buildCliffsideChaletModel() {
     const tD = tb.hero ? 1.15 : 1.25;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.1, tD), warmTimber);
     slab.position.y = 0.78;
-    slab.castShadow = true;
     const ped = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.76, 0.55), darkTimber);
     ped.position.y = 0.38;
     tg.add(slab, ped);
@@ -625,32 +706,34 @@ function buildCliffsideChaletModel() {
       }
       tb.guests.forEach((gz, gIdx) => {
         const guest = new THREE.Group();
-        guest.position.set((gIdx === 0 ? -0.32 : 0.32), 0.48, gz);
+        guest.position.set(gIdx === 0 ? -0.32 : 0.32, 0.48, gz);
         guest.rotation.y = gz > 0 ? Math.PI : 0;
         const gTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.34, 8, 16), stickMat);
         gTorso.position.y = 0.32;
         const gHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 20), stickMat);
         gHead.position.y = 0.74;
-        const gVisor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.1), goggleMat);
-        gVisor.position.set(0, 0.75, 0.16);
+        const gVisor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.212, 0.212, 0.088, 20, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+          goggleMat
+        );
+        gVisor.position.set(0, 0.75, 0.01);
         guest.add(gTorso, gHead, gVisor);
         tg.add(guest);
       });
     }
 
-    // Detailed Ceramic Mug + Handle + Rich Dark COR Hot Chocolate!
-    const s = tb.hero ? 1.38 : 0.95;
+    const s = tb.hero ? 1.42 : 0.95;
     const mugGroup = new THREE.Group();
     mugGroup.name = tb.hero ? 'HeroCocoaMug' : `TableMug_${idx}`;
     mugGroup.position.set(tb.hero ? 0.12 : 0.25, 0.83, tb.hero ? 0.0 : 0.12);
 
-    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.12 * s, 0.022 * s, 20), ceramicMat);
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * s, 0.088 * s, 0.21 * s, 22), ceramicMat);
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.12 * s, 0.022 * s, 22), ceramicMat);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * s, 0.088 * s, 0.21 * s, 24), ceramicMat);
     cup.position.y = 0.115 * s;
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.055 * s, 0.014 * s, 8, 16, Math.PI), ceramicMat);
     handle.rotation.z = -Math.PI / 2;
     handle.position.set(0, 0.115 * s, 0.102 * s);
-    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.096 * s, 0.096 * s, 0.02, 20), cocoaMat);
+    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.096 * s, 0.096 * s, 0.02, 22), cocoaMat);
     liquid.position.y = 0.212 * s;
 
     mugGroup.add(saucer, cup, handle, liquid);
@@ -658,11 +741,10 @@ function buildCliffsideChaletModel() {
     root.add(tg);
   });
 
-  // 7. East Back Wall Ornate Walnut Picture Frame (16:9 Gallery Frame facing -X at local x=2.94, y=10.15, z=0)
+  // 8. East Back Wall Ornate 16:9 Gallery Painting Frame
   const picFrame = new THREE.Group();
   picFrame.name = 'WallPictureFrame';
   picFrame.position.set(2.94, 10.15, 0);
-  // Frame opening: width (along Z) = 2.88m, height (along Y) = 1.62m (exact 16:9!)
   const fw = 2.88;
   const fh = 1.62;
   const border = 0.14;
@@ -675,7 +757,6 @@ function buildCliffsideChaletModel() {
   const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, fh, border), darkTimber);
   rightBar.position.z = fw * 0.5 + border * 0.5;
 
-  // Brass Museum Picture Light Sconce mounted right above the frame!
   const sconceArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.08), brassMat);
   sconceArm.position.set(-0.14, fh * 0.5 + 0.26, 0);
   const sconceHood = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.95, 12), brassMat);
@@ -688,26 +769,17 @@ function buildCliffsideChaletModel() {
   return root;
 }
 
-/**
- * Builds Reusable High-Detail Alpine Props:
- * - RealisticSpruce: 7-whorl fluted drooping snow-laden evergreen branches
- * - LiftTower: Steel T-pylon with cross-arm & sheave wheels
- * - LiftChair: 4-seater chairlift carrier with hanger & safety bar
- * - LiftStation: Rustic timber & steel ski-lift bullwheel terminal shelter
- * - SummitBench: Weathered wooden bench matching summit-lift-photo.jpg!
- */
 function buildAlpinePropsModel() {
   const root = new THREE.Group();
   root.name = 'AlpinePropsRoot';
 
   const barkMat = new THREE.MeshStandardMaterial({ color: '#3b2313', roughness: 0.92 });
-  const needleMat = new THREE.MeshStandardMaterial({ color: '#163828', roughness: 0.84 });
-  const snowCapMat = new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.48 });
+  const needleMat = new THREE.MeshStandardMaterial({ color: '#163828', roughness: 0.86 });
+  const snowCapMat = new THREE.MeshStandardMaterial({ name: 'PBR_SNOW', color: '#eef4fc', roughness: 0.68 });
   const steelMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.42, metalness: 0.78 });
   const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.7 });
-  const weatheredWoodMat = new THREE.MeshStandardMaterial({ color: '#6b4c35', roughness: 0.82 });
+  const weatheredWoodMat = new THREE.MeshStandardMaterial({ name: 'PBR_WEATHERED_WOOD', color: '#78563c', roughness: 0.82 });
 
-  // 1. Realistic Multi-Whorl Snow-Laden Alpine Spruce Tree
   const spruce = new THREE.Group();
   spruce.name = 'RealisticSpruce';
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.24, 4.6, 8), barkMat);
@@ -721,12 +793,10 @@ function buildAlpinePropsModel() {
     const radius = 1.65 * (1 - u * 0.74);
     const branches = t < 4 ? 7 : 5;
 
-    // Central core foliage cone
     const core = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.62, 0.95, 7), needleMat);
     core.position.y = y + 0.22;
     spruce.add(core);
 
-    // Drooping individual snow-laden bough fronds radiating around trunk!
     for (let b = 0; b < branches; b++) {
       const ang = (b / branches) * Math.PI * 2 + t * 0.55;
       const frond = new THREE.Group();
@@ -753,7 +823,6 @@ function buildAlpinePropsModel() {
   spruce.add(crownCap);
   root.add(spruce);
 
-  // 2. Steel Lattice T-Tower Ski Lift Pylon
   const tower = new THREE.Group();
   tower.name = 'LiftTower';
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 7.2, 10), steelMat);
@@ -766,7 +835,6 @@ function buildAlpinePropsModel() {
   const braceR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.1), steelMat);
   braceR.position.set(0.9, 6.75, 0);
   braceR.rotation.z = 0.55;
-
   for (const sx of [-1.25, 1.25]) {
     const sheaveBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.35), darkSteelMat);
     sheaveBar.position.set(sx, 7.36, 0);
@@ -775,7 +843,6 @@ function buildAlpinePropsModel() {
   tower.add(mast, crossArm, braceL, braceR);
   root.add(tower);
 
-  // 3. 4-Seater Hanging Chairlift Carrier
   const chair = new THREE.Group();
   chair.name = 'LiftChair';
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.24), darkSteelMat);
@@ -794,7 +861,6 @@ function buildAlpinePropsModel() {
   chair.add(grip, hangerTop, bail, sideBarL, sideBarR, seatPad, backrest);
   root.add(chair);
 
-  // 4. Rustic Timber & Steel Ski-Lift Station Shelter (Top & Bottom Terminals)
   const station = new THREE.Group();
   station.name = 'LiftStation';
   const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 5.8), weatheredWoodMat);
@@ -829,7 +895,6 @@ function buildAlpinePropsModel() {
   station.add(deck, hut, stRoofL, stRoofR, stSnowL, stSnowR, bullwheel);
   root.add(station);
 
-  // 5. Weathered Wooden Summit Bench (exact match for summit-lift-photo.jpg!)
   const bench = new THREE.Group();
   bench.name = 'SummitBench';
   for (const sz of [-0.15, 0.05, 0.24]) {
@@ -851,7 +916,6 @@ function buildAlpinePropsModel() {
     legB.rotation.x = -0.08;
     bench.add(legF, legB);
   }
-  // Dusting of fresh snow on top backrest slat
   const benchSnow = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.08), snowCapMat);
   benchSnow.position.set(0, 1.08, -0.29);
   bench.add(benchSnow);

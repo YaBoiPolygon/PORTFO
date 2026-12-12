@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowDown,
   ArrowUpRight,
   Check,
   CheckCircle2,
@@ -9,13 +8,12 @@ import {
   Flame,
   Github,
   Layers,
-  MapPin,
   RotateCcw,
   Send,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
-  CHAPTERS,
   PROFILE,
   PROJECTS,
   SOCIALS,
@@ -23,34 +21,40 @@ import {
   VENTURES,
 } from '../data/portfolio';
 import { ProjectCategory, ProjectItem } from '../types';
+import { WorldInfoModalType } from './three/MountainResortWorld3D';
 
 interface OverlayUIProps {
   scrollPhase: number;
   portalFlash: number;
-  selectedMilestoneId: string | null;
-  selectedVentureId: string | null;
+  activeInfoModal: WorldInfoModalType;
   workshopOpen: boolean;
-  onSelectMilestone: (id: string | null) => void;
-  onSelectVenture: (id: string | null) => void;
+  onSetActiveInfoModal: (modal: WorldInfoModalType) => void;
   onSetWorkshopOpen: (open: boolean) => void;
   onJumpToT: (t: number) => void;
 }
 
 const CATEGORIES: ProjectCategory[] = ['ALL', 'AI & VISION', 'SOFTWARE', 'EDUCATION', 'CREATIVE'];
 
+/**
+ * Pure Diegetic Cinema Overlay:
+ * - ZERO bottom progress bar ("0% -- 3D WEBGL" completely stripped).
+ * - ZERO chapter number pills or floating slope/roof HUD text boxes.
+ * - Ultra-clean minimal corner wordmark & modal triggers, leaving the frozen-time 3D cinema canvas
+ *   100% pure and unobstructed until a user clicks a 3D Ice Block, Workshop Blueprint, Coffee Table,
+ *   or arrives at the Final Summit Lift Sunset contact scene!
+ */
 export function OverlayUI({
   scrollPhase,
   portalFlash,
-  selectedMilestoneId,
-  selectedVentureId,
+  activeInfoModal,
   workshopOpen,
-  onSelectMilestone,
-  onSelectVenture,
+  onSetActiveInfoModal,
   onSetWorkshopOpen,
   onJumpToT,
 }: OverlayUIProps) {
   const [category, setCategory] = useState<ProjectCategory>('ALL');
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [selectedVentureId, setSelectedVentureId] = useState<string>(VENTURES[1].id);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [contactForm, setContactForm] = useState({ name: '', replyTo: '', message: '' });
   const [sentNotice, setSentNotice] = useState(false);
@@ -60,31 +64,18 @@ export function OverlayUI({
       if (e.key === 'Escape') {
         setSelectedProject(null);
         onSetWorkshopOpen(false);
+        onSetActiveInfoModal(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onSetWorkshopOpen]);
+  }, [onSetWorkshopOpen, onSetActiveInfoModal]);
 
-  let currentChapter = CHAPTERS[0];
-  for (const ch of CHAPTERS) {
-    if (scrollPhase >= ch.scrollT - 0.08) currentChapter = ch;
-  }
-
-  const activeMilestone = TRAIL_MILESTONES.find((m) => m.id === selectedMilestoneId) ?? null;
-  const activeVenture =
-    VENTURES.find((v) => v.id === selectedVentureId) ??
-    (scrollPhase >= 0.74 && scrollPhase < 0.89 ? VENTURES[1] : null);
-
-  const inHero = scrollPhase < 0.08;
-  const inSlope = scrollPhase >= 0.14 && scrollPhase < 0.45;
-  const inJump = scrollPhase >= 0.45 && scrollPhase < 0.64;
-  const inWorkshop = scrollPhase >= 0.64 && scrollPhase < 0.75;
-  const inCocoa = scrollPhase >= 0.75 && scrollPhase < 0.885;
-  const inSunset = scrollPhase >= 0.915;
-
+  const inSunset = scrollPhase >= 0.922;
   const filteredProjects =
     category === 'ALL' ? PROJECTS : PROJECTS.filter((p) => p.category === category);
+  const activeVenture =
+    VENTURES.find((v) => v.id === selectedVentureId) ?? VENTURES[1];
 
   const handleCopy = () => {
     if (navigator.clipboard) {
@@ -103,7 +94,7 @@ export function OverlayUI({
 
   return (
     <>
-      {/* Optical Warm Sunset Dissolve as Camera Zooms Deep Into the Real Wall Photograph -> Final 3D Summit Scene! */}
+      {/* Optical Warm Sunset Dissolve as Camera Zooms Deep Into the Real Framed Painting -> Live 3D Summit Scene! */}
       {portalFlash > 0.02 && (
         <div
           aria-hidden="true"
@@ -116,229 +107,54 @@ export function OverlayUI({
         />
       )}
 
-      <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
-      {/* TOP NAVIGATION HEADER (Matching Reference Pill Style) */}
-      <header className="px-4 sm:px-8 pt-3.5">
-        <div className="pointer-events-auto mx-auto flex max-w-7xl items-center justify-between gap-3 rounded-full border border-white/25 bg-slate-950/60 px-4 sm:px-5 py-2 backdrop-blur-xl text-white shadow-2xl">
+      <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between p-4 sm:p-6">
+        {/* WHISPER-QUIET CORNER CONTROLS (Zero full-width bar, zero progress/keyframe numbers!) */}
+        <header className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => onJumpToT(0)}
-            className="font-display text-sm sm:text-base font-extrabold tracking-wide text-white"
+            className="pointer-events-auto rounded-full border border-white/20 bg-slate-950/40 px-3.5 py-1.5 font-display text-xs sm:text-sm font-extrabold tracking-wider text-white backdrop-blur-md transition hover:bg-slate-950/70"
           >
-            POL TG <span className="text-sky-300 font-mono text-xs">// 3D</span>
+            POL TG
           </button>
 
-          <nav aria-label="Scene navigation" className="hidden lg:flex items-center gap-1">
-            {CHAPTERS.map((ch) => {
-              const active = ch.id === currentChapter.id;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => onJumpToT(ch.scrollT)}
-                  className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold tracking-[0.14em] transition ${
-                    active ? 'bg-white text-slate-950 shadow-sm' : 'text-white/80 hover:bg-white/10'
-                  }`}
-                >
-                  {ch.shortNav}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSetWorkshopOpen(!workshopOpen)}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/25 px-3 py-1 font-mono text-[10px] font-bold text-white/90 hover:bg-white/15 transition"
-            >
-              <Layers className="h-3 w-3 text-amber-300" />
-              <span>PROJECTS</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onJumpToT(0.97)}
-              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-200 via-orange-200 to-sky-200 px-3.5 py-1.5 font-mono text-[10px] font-extrabold tracking-wider text-slate-950 shadow-[0_0_20px_rgba(253,186,116,0.45)] transition hover:scale-105"
-            >
-              <span>GET IN TOUCH</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* MIDDLE CONTEXTUAL WAYPOINTS / OVERLAYS */}
-      <div className="relative flex-1 px-4 sm:px-8 flex flex-col justify-end pb-4">
-        {/* Top-Left Minimal Chapter Tag */}
-        <div className="absolute left-4 sm:left-8 top-4">
-          <div className="cinema-pill rounded-full px-3.5 py-1 font-mono text-[10px] font-bold tracking-[0.18em] text-white">
-            {currentChapter.title}
-          </div>
-        </div>
-
-        {/* Hero Controls (01 PEAK DROP) */}
-        {inHero && (
-          <div className="mx-auto mb-3 flex flex-col items-center gap-3 text-center">
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => onJumpToT(0.22)}
-                className="cinema-pill inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold tracking-[0.14em] text-white hover:scale-105 transition"
-              >
-                <span>DROP IN &amp; RIDE</span>
-                <ArrowDown className="h-3.5 w-3.5 animate-bounce" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetWorkshopOpen(true)}
-                className="rounded-full bg-amber-300 px-4 py-2 text-xs font-bold tracking-[0.12em] text-slate-950 shadow-xl hover:bg-amber-200 transition"
-              >
-                12 BUILDS WALL ➔
-              </button>
-            </div>
-            <div className="font-mono text-[10px] tracking-[0.2em] text-white drop-shadow">
-              DRAG SCENE TO ORBIT CAMERA · SCROLL TO FLY INTO CABIN
-            </div>
-          </div>
-        )}
-
-        {/* Slope Milestone Readout Card (02 SLOPE) */}
-        {inSlope && (
-          <div className="pointer-events-auto mb-2 flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {TRAIL_MILESTONES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onSelectMilestone(m.id)}
-                  className={`rounded-full px-3 py-1 font-mono text-[10px] font-bold border transition ${
-                    activeMilestone?.id === m.id
-                      ? 'border-amber-200 bg-slate-950/90 text-amber-300'
-                      : 'border-white/40 bg-slate-950/55 text-white hover:bg-slate-950/80'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            {activeMilestone && (
-              <div className="cinema-pill max-w-md rounded-2xl p-3.5 text-white">
-                <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-amber-300">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-3 w-3" /> {activeMilestone.label}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectMilestone(null)}
-                    aria-label="Dismiss milestone"
-                    className="text-white/70 hover:text-white"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="mt-1 font-display text-base font-bold">{activeMilestone.title}</div>
-                <p className="mt-0.5 text-xs text-slate-200 leading-relaxed">
-                  {activeMilestone.summary}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Chalet Roof Jump -> Parting Ways 180° Hook Into Balcony Window Cue (03 ROOF) */}
-        {inJump && (
-          <div className="mx-auto mb-2 cinema-pill rounded-full px-4 py-1.5 font-mono text-[10px] sm:text-xs font-semibold tracking-wider text-amber-200">
-            {scrollPhase < 0.535
-              ? 'LAUNCHING OFF CHALET SNOW ROOF ↓'
-              : 'PARTING WAYS · 180° DRONE SWEEP INTO BALCONY WINDOW →'}
-          </div>
-        )}
-
-        {/* Workshop Interior Prompt (04 WORKSHOP) */}
-        {inWorkshop && !workshopOpen && (
-          <div className="pointer-events-auto mx-auto mb-2 flex flex-wrap items-center gap-2.5">
+          <div className="pointer-events-auto flex items-center gap-2">
             <button
               type="button"
               onClick={() => onSetWorkshopOpen(true)}
-              className="cinema-panel-warm inline-flex items-center gap-2 rounded-full px-5 py-2.5 font-mono text-xs font-bold tracking-wider text-amber-200 hover:bg-amber-300 hover:text-slate-950 transition"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-wider text-white/95 backdrop-blur-md transition hover:bg-slate-950/75"
             >
-              <Layers className="h-4 w-4" />
-              <span>INSPECT ALL 12 WORKSHOP BUILDS</span>
+              <Layers className="h-3 w-3 text-amber-300" />
+              <span>12 BUILDS</span>
             </button>
+
             <button
               type="button"
-              onClick={() => onJumpToT(0.78)}
-              className="rounded-full bg-amber-300 px-4 py-2.5 font-mono text-xs font-bold text-slate-950 hover:bg-amber-200 transition"
+              onClick={() => onSetActiveInfoModal('ventures')}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/40 px-3 py-1.5 font-mono text-[10px] font-bold tracking-wider text-white/95 backdrop-blur-md transition hover:bg-slate-950/75"
             >
-              GLIDE PAST COCOA TABLES ➔
+              <Coffee className="h-3 w-3 text-amber-300" />
+              <span>VENTURES</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onJumpToT(0.985)}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-200/50 bg-amber-300/90 px-3.5 py-1.5 font-mono text-[10px] font-extrabold tracking-wider text-slate-950 shadow-lg backdrop-blur-md transition hover:bg-amber-200"
+            >
+              <span>CONTACT</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
-        )}
+        </header>
 
-        {/* Cocoa Lounge & Tables Venture Panel (05 COCOA TABLES) */}
-        {inCocoa && activeVenture && (
-          <div className="pointer-events-auto mx-auto w-full max-w-2xl cinema-panel-warm rounded-2xl p-4 text-amber-50 mb-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/20">
-              <div className="flex flex-wrap gap-1.5">
-                {VENTURES.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => onSelectVenture(v.id)}
-                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold transition ${
-                      activeVenture.id === v.id
-                        ? 'bg-amber-300 text-slate-950'
-                        : 'bg-white/10 text-amber-100 hover:bg-white/20'
-                    }`}
-                  >
-                    <Coffee className="inline h-2.5 w-2.5 mr-1" />
-                    {v.title.split(' ')[0]}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => onJumpToT(0.96)}
-                className="rounded-full bg-amber-300 px-3 py-1 font-mono text-[10px] font-bold text-slate-950 hover:bg-amber-200 transition"
-              >
-                ZOOM INTO WALL PICTURE ➔
-              </button>
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] tracking-[0.16em] text-amber-300">
-                {activeVenture.code} · {activeVenture.kpi}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
-                <Flame className="h-2.5 w-2.5" /> {activeVenture.status}
-              </span>
-            </div>
-            <h3 className="mt-1 font-display text-lg font-bold text-white">{activeVenture.title}</h3>
-            <p className="mt-1 text-xs sm:text-sm text-amber-100/90 leading-relaxed">
-              {activeVenture.summary}
-            </p>
-            {activeVenture.href && (
-              <a
-                href={activeVenture.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] font-bold text-amber-300 hover:underline"
-              >
-                {activeVenture.hrefLabel} <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </div>
-        )}
-
-        {/* Sunset Summit Deck: Frosted Amber Connect Form & All 6 Socials Beside Waving Stickman */}
+        {/* FINAL KEYFRAME: LIVE 3D TOP-LIFT SUNSET CONTACT CARD BESIDE WAVING STICKMAN */}
         {inSunset && (
-          <div className="pointer-events-auto my-auto w-full max-w-md cinema-panel-sunset rounded-3xl p-5 text-white max-h-[78vh] overflow-y-auto">
+          <div className="pointer-events-auto my-auto w-full max-w-md cinema-panel-sunset rounded-3xl p-5 text-white max-h-[80vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 border-b border-white/15 pb-3">
               <div>
                 <div className="font-mono text-[10px] tracking-[0.2em] text-amber-300">
-                  06 // GET IN TOUCH · MOUNTAIN LIFT SUMMIT
+                  MOUNTAIN LIFT SUMMIT · @YABOIPOLYGON
                 </div>
                 <h2 className="mt-1 font-display text-2xl font-extrabold">Let&apos;s Ride &amp; Build</h2>
               </div>
@@ -418,23 +234,145 @@ export function OverlayUI({
             </div>
           </div>
         )}
+
+        <div />
       </div>
 
-      {/* BOTTOM ULTRA-MINIMAL FLIGHT TRACK PROGRESS */}
-      <footer className="px-4 sm:px-8 pb-3">
-        <div className="mx-auto max-w-md cinema-pill rounded-full px-4 py-1.5 flex items-center gap-3 text-white font-mono text-[10px]">
-          <span className="shrink-0 font-bold text-amber-300">
-            {Math.round(scrollPhase * 100)}%
-          </span>
-          <div className="h-1.5 flex-1 rounded-full bg-white/20 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-sky-300 via-amber-300 to-rose-300 transition-[width] duration-75"
-              style={{ width: `${Math.max(4, scrollPhase * 100)}%` }}
-            />
+      {/* DIEGETIC 3D ICE-BLOCK & CABIN COFFEE-TABLE INSPECTOR MODAL (Opens ONLY on 3D object click!) */}
+      {activeInfoModal && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+          onClick={() => onSetActiveInfoModal(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="cinema-panel-warm relative w-full max-w-xl rounded-3xl p-6 text-amber-50 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-amber-200/20 pb-3.5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.18em] text-amber-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {activeInfoModal === 'bio' && 'POL TG // IDENTITY & ATHLETICISM'}
+                  {activeInfoModal === 'stem' && 'ACADEMIC TRACK // KOREA UNIVERSITY'}
+                  {activeInfoModal === 'ventures' && 'CABIN LOUNGE // 4 ACTIVE VENTURES'}
+                </div>
+                <h3 className="mt-1 font-display text-2xl font-extrabold text-white">
+                  {activeInfoModal === 'bio' && 'Software Builder · Calisthenics · Windmills'}
+                  {activeInfoModal === 'stem' && PROFILE.uniTarget}
+                  {activeInfoModal === 'ventures' && 'Ventures & Outbound Systems'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSetActiveInfoModal(null)}
+                aria-label="Close inspector"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-200/30 bg-black/45 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {activeInfoModal === 'bio' && (
+              <div className="mt-4 space-y-3 text-sm text-amber-100/90 leading-relaxed">
+                <p>{TRAIL_MILESTONES[1].summary}</p>
+                <p>{TRAIL_MILESTONES[2].summary}</p>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <a
+                    href="https://www.instagram.com/polxgone/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-300 px-4 py-2 font-mono text-xs font-bold text-slate-950 hover:bg-amber-200"
+                  >
+                    @polxgone <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <a
+                    href={PROFILE.portalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-mono text-xs font-bold text-white hover:bg-white/20"
+                  >
+                    Open Portal Hub <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {activeInfoModal === 'stem' && (
+              <div className="mt-4 space-y-3 text-sm text-amber-100/90 leading-relaxed">
+                <p>{TRAIL_MILESTONES[0].summary}</p>
+                <div className="rounded-2xl border border-amber-200/20 bg-black/35 p-3.5 font-mono text-xs text-sky-200">
+                  {PROFILE.ibTarget}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <a
+                    href="https://yaboipolygon.github.io/LLOP/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-300 px-4 py-2 font-mono text-xs font-bold text-slate-950 hover:bg-amber-200"
+                  >
+                    Launch LLOP IB &amp; Korea Tracker <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <a
+                    href="https://www.instagram.com/studxgone/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-mono text-xs font-bold text-white hover:bg-white/20"
+                  >
+                    @studxgone <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {activeInfoModal === 'ventures' && (
+              <div className="mt-4 space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {VENTURES.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVentureId(v.id)}
+                      className={`rounded-full px-3 py-1 font-mono text-[11px] font-bold transition ${
+                        activeVenture.id === v.id
+                          ? 'bg-amber-300 text-slate-950'
+                          : 'bg-white/10 text-amber-100 hover:bg-white/20'
+                      }`}
+                    >
+                      {v.title.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl border border-amber-200/25 bg-black/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-lg font-bold text-white">
+                      {activeVenture.title}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                      <Flame className="h-3 w-3" /> {activeVenture.kpi}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm text-amber-100/90 leading-relaxed">
+                    {activeVenture.summary}
+                  </p>
+                  {activeVenture.href && (
+                    <a
+                      href={activeVenture.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-amber-300 px-3.5 py-1.5 font-mono text-xs font-bold text-slate-950 hover:bg-amber-200"
+                    >
+                      {activeVenture.hrefLabel ?? 'Open Link'} <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-          <span className="shrink-0 text-white/80">3D WEBGL</span>
         </div>
-      </footer>
+      )}
 
       {/* WORKSHOP PROJECTS DRAWER OVERLAY (12 BUILDS) */}
       {workshopOpen && (
@@ -612,7 +550,6 @@ export function OverlayUI({
           </div>
         </div>
       )}
-      </div>
     </>
   );
 }
