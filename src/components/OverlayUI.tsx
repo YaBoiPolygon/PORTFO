@@ -26,6 +26,7 @@ import { ProjectCategory, ProjectItem } from '../types';
 
 interface OverlayUIProps {
   scrollPhase: number;
+  portalFlash: number;
   selectedMilestoneId: string | null;
   selectedVentureId: string | null;
   workshopOpen: boolean;
@@ -39,6 +40,7 @@ const CATEGORIES: ProjectCategory[] = ['ALL', 'AI & VISION', 'SOFTWARE', 'EDUCAT
 
 export function OverlayUI({
   scrollPhase,
+  portalFlash,
   selectedMilestoneId,
   selectedVentureId,
   workshopOpen,
@@ -72,14 +74,14 @@ export function OverlayUI({
   const activeMilestone = TRAIL_MILESTONES.find((m) => m.id === selectedMilestoneId) ?? null;
   const activeVenture =
     VENTURES.find((v) => v.id === selectedVentureId) ??
-    (scrollPhase >= 0.72 && scrollPhase < 0.87 ? VENTURES[1] : null);
+    (scrollPhase >= 0.74 && scrollPhase < 0.89 ? VENTURES[1] : null);
 
   const inHero = scrollPhase < 0.08;
-  const inSlope = scrollPhase >= 0.08 && scrollPhase < 0.35;
-  const inJump = scrollPhase >= 0.35 && scrollPhase < 0.56;
-  const inWorkshop = scrollPhase >= 0.56 && scrollPhase < 0.72;
-  const inCocoa = scrollPhase >= 0.72 && scrollPhase < 0.86;
-  const inSunset = scrollPhase >= 0.86;
+  const inSlope = scrollPhase >= 0.14 && scrollPhase < 0.45;
+  const inJump = scrollPhase >= 0.45 && scrollPhase < 0.64;
+  const inWorkshop = scrollPhase >= 0.64 && scrollPhase < 0.75;
+  const inCocoa = scrollPhase >= 0.75 && scrollPhase < 0.885;
+  const inSunset = scrollPhase >= 0.915;
 
   const filteredProjects =
     category === 'ALL' ? PROJECTS : PROJECTS.filter((p) => p.category === category);
@@ -100,7 +102,21 @@ export function OverlayUI({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
+    <>
+      {/* Optical Warm Sunset Dissolve as Camera Zooms Deep Into the Real Wall Photograph -> Final 3D Summit Scene! */}
+      {portalFlash > 0.02 && (
+        <div
+          aria-hidden="true"
+          style={{
+            opacity: Math.min(0.92, portalFlash * 0.95),
+            background:
+              'radial-gradient(circle at 50% 50%, rgba(255, 241, 214, 0.95) 0%, rgba(251, 176, 112, 0.88) 55%, rgba(234, 138, 102, 0.85) 100%)',
+          }}
+          className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-75"
+        />
+      )}
+
+      <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
       {/* TOP NAVIGATION HEADER (Matching Reference Pill Style) */}
       <header className="px-4 sm:px-8 pt-3.5">
         <div className="pointer-events-auto mx-auto flex max-w-7xl items-center justify-between gap-3 rounded-full border border-white/25 bg-slate-950/60 px-4 sm:px-5 py-2 backdrop-blur-xl text-white shadow-2xl">
@@ -231,12 +247,12 @@ export function OverlayUI({
           </div>
         )}
 
-        {/* Chalet Pre-Rotated Front Jump / Window Speed Dash Cue (03 JUMP) */}
+        {/* Chalet Roof Jump -> Parting Ways 180° Hook Into Balcony Window Cue (03 ROOF) */}
         {inJump && (
           <div className="mx-auto mb-2 cinema-pill rounded-full px-4 py-1.5 font-mono text-[10px] sm:text-xs font-semibold tracking-wider text-amber-200">
-            {scrollPhase < 0.46
-              ? 'CAMERA ROTATED TO FRONT · WATCH RIDER LAUNCH OVER ROOF ↑'
-              : 'SPEED DASHING THROUGH FROSTED WINDOW INTO CHALET →'}
+            {scrollPhase < 0.535
+              ? 'LAUNCHING OFF CHALET SNOW ROOF ↓'
+              : 'PARTING WAYS · 180° DRONE SWEEP INTO BALCONY WINDOW →'}
           </div>
         )}
 
@@ -596,6 +612,7 @@ export function OverlayUI({
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

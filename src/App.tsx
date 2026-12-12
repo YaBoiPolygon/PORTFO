@@ -3,9 +3,10 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { OverlayUI } from './components/OverlayUI';
-import { AlpineScene3D } from './components/three/AlpineScene3D';
-import { clamp } from './engine/worldChoreography';
+import { MountainResortWorld3D } from './components/three/MountainResortWorld3D';
+import { clamp } from './engine/mountainMap';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -17,14 +18,14 @@ export default function App() {
   const dragOriginRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
   const [scrollPhase, setScrollPhase] = useState(0);
+  const [portalFlash, setPortalFlash] = useState(0);
   const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>('estonia-korea');
   const [selectedVentureId, setSelectedVentureId] = useState<string | null>('cor-cocoa');
   const [workshopOpen, setWorkshopOpen] = useState(false);
 
-  // Initialize Lenis smooth scroll synced cleanly with GSAP ScrollTrigger!
   useEffect(() => {
     const lenis = new Lenis({
-      duration: 1.25,
+      duration: 1.35,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
     });
@@ -46,11 +47,11 @@ export default function App() {
           trigger: runwayRef.current,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: 0.6,
+          scrub: 0.75,
           onUpdate: (self) => {
             progressRef.current = self.progress;
             setScrollPhase((prev) =>
-              Math.abs(self.progress - prev) > 0.008 ? self.progress : prev
+              Math.abs(self.progress - prev) > 0.006 ? self.progress : prev
             );
           },
         },
@@ -59,9 +60,9 @@ export default function App() {
 
     const onMouseMove = (e: MouseEvent) => {
       if (dragOriginRef.current) return;
-      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.9;
-      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.7;
-      orbitRef.current = { x: clamp(nx, -0.75, 0.75), y: clamp(ny, -0.55, 0.55) };
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.75;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.55;
+      orbitRef.current = { x: clamp(nx, -0.65, 0.65), y: clamp(ny, -0.45, 0.45) };
     };
     window.addEventListener('mousemove', onMouseMove, { passive: true });
 
@@ -77,7 +78,7 @@ export default function App() {
     const clamped = clamp(targetT, 0, 1);
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     if (lenisRef.current) {
-      lenisRef.current.scrollTo(clamped * maxScroll, { duration: 1.35 });
+      lenisRef.current.scrollTo(clamped * maxScroll, { duration: 1.5 });
     } else {
       window.scrollTo({ top: clamped * maxScroll, behavior: 'smooth' });
     }
@@ -98,8 +99,8 @@ export default function App() {
     const dx = (e.clientX - dragOriginRef.current.x) / 240;
     const dy = (e.clientY - dragOriginRef.current.y) / 240;
     orbitRef.current = {
-      x: clamp(dragOriginRef.current.ox - dx, -1.25, 1.25),
-      y: clamp(dragOriginRef.current.oy - dy, -0.85, 0.85),
+      x: clamp(dragOriginRef.current.ox - dx, -1.2, 1.2),
+      y: clamp(dragOriginRef.current.oy - dy, -0.8, 0.8),
     };
   };
 
@@ -115,33 +116,40 @@ export default function App() {
       onPointerUp={handleDragEnd}
       onPointerCancel={handleDragEnd}
     >
-      {/* ScrollTrigger + Lenis Virtual Scroll Runway (680vh) */}
-      <div ref={runwayRef} className="w-full" style={{ height: '680vh' }} aria-hidden="true" />
+      {/* Extended 850vh Smooth Scroll Runway for Silky Micro-Frame Control */}
+      <div ref={runwayRef} className="w-full" style={{ height: '850vh' }} aria-hidden="true" />
 
-      {/* Fixed Real-Time React Three Fiber 3D WebGL World */}
+      {/* Real-Time PBR WebGL 3D Resort World with ACES Filmic Tone Mapping */}
       <div className="fixed inset-0 z-0 h-screen w-screen">
         <Canvas
           shadows
-          dpr={[1, 1.5]}
-          camera={{ position: [0.2, 14.6, 18.0], fov: 48, near: 0.1, far: 220 }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          dpr={[1, 1.6]}
+          camera={{ position: [-9.2, 40.2, 55.4], fov: 47, near: 0.12, far: 950 }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.08,
+          }}
         >
           <Suspense fallback={null}>
-            <AlpineScene3D
+            <MountainResortWorld3D
               progressRef={progressRef}
               orbitRef={orbitRef}
               scrollPhase={scrollPhase}
-              onSelectMilestone={(id) => setSelectedMilestoneId(id)}
-              onSelectVenture={(id) => setSelectedVentureId(id)}
+              onPortalFlashChange={setPortalFlash}
+              onSelectMilestone={setSelectedMilestoneId}
+              onSelectVenture={setSelectedVentureId}
               onOpenWorkshop={() => setWorkshopOpen(true)}
             />
           </Suspense>
         </Canvas>
       </div>
 
-      {/* Minimalist Overlay HUD, Workshop Drafting Drawer & Sunset Contact Card */}
+      {/* Minimalist Cinema HUD, Workshop Drawer, Ventures & Sunset Contact Card */}
       <OverlayUI
         scrollPhase={scrollPhase}
+        portalFlash={portalFlash}
         selectedMilestoneId={selectedMilestoneId}
         selectedVentureId={selectedVentureId}
         workshopOpen={workshopOpen}

@@ -33,8 +33,8 @@ export function SnowAndEmbers3D({ progressRef }: SnowAndEmbers3DProps) {
     if (!pts || !mat) return;
 
     const p = progressRef.current;
-    const isLodge = p > 0.54 && p < 0.87;
-    const isHeroFrozen = p < 0.04;
+    const isLodge = p > 0.635 && p < 0.902;
+    const isHeroFrozen = p < 0.025;
 
     // Color transitions cleanly: icy white snow -> warm hearth embers -> warm sunset flakes
     if (isLodge) {
